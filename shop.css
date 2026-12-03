@@ -697,3 +697,21 @@ body[data-page="shop"] #accountMenu .account-card-link span{
     flex:0 0 auto;min-height:36px!important;padding:0 11px!important;font-size:12px!important;
   }
 }
+
+/* Product details and isolated payment-method subpages */
+.product-subpage{width:min(860px,100%);margin:24px auto 56px}
+.product-subpage[hidden]{display:none!important}
+.product-subpage-back,.product-payment-back{display:inline-flex;align-items:center;min-height:40px;margin:0 0 16px;padding:8px 13px;border:1px solid #dce6f2;border-radius:10px;background:#fff;color:#3976ce;text-decoration:none;font-size:13px;font-weight:700}
+.product-detail-panel{padding:clamp(20px,4vw,34px);border:1px solid #e0e7f0;border-radius:18px;background:#fff;box-shadow:0 12px 32px rgba(15,23,42,.05)}
+.product-detail-title{margin:12px 0 8px;color:#243247;font-size:clamp(23px,4vw,32px);line-height:1.4;overflow-wrap:anywhere}
+.product-detail-price{margin:14px 0 6px;color:#16834a;font-size:27px;font-weight:850}
+.product-detail-stock{margin:0 0 22px;color:#7b8797;font-size:13px}
+.product-detail-section-title{margin:24px 0 12px;color:#26364b;font-size:17px}
+.product-detail-description{margin:0;color:#5e6d81;font-size:14px;line-height:1.9;white-space:pre-wrap;overflow-wrap:anywhere}
+.product-payment-methods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.product-payment-choice{display:grid;gap:7px;padding:17px;border:1px solid #dce6f2;border-radius:13px;background:#f9fbff;color:#26364b;text-decoration:none;transition:border-color .18s,box-shadow .18s}
+.product-payment-choice:hover{border-color:#93bdf1;box-shadow:0 8px 22px rgba(37,99,235,.09)}
+.product-payment-choice strong{font-size:16px}
+.product-payment-choice span{color:#8190a4;font-size:12px}
+.product-payment-notice{margin:12px 0 18px;padding:14px;border:1px solid #f4dfb2;border-radius:11px;background:#fffaf0;color:#8a5b12;font-size:13px;line-height:1.8}
+@media(max-width:560px){.product-subpage{margin-top:14px}.product-payment-methods{grid-template-columns:1fr}.product-detail-panel{padding:18px;border-radius:14px}}
