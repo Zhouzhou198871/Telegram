@@ -75,8 +75,9 @@ function safeText(tag, className, value, fallback = "") {
 }
 
 function formatPrice(value) {
+  if (value === null || value === undefined || value === "") return "价格暂不可用";
   const n = Number(value);
-  return Number.isFinite(n) ? "¥" + n.toFixed(2) : "价格暂不可用";
+  return Number.isFinite(n) && n >= 0 ? "¥" + n.toFixed(2) : "价格暂不可用";
 }
 const SHOP_I18N = {
  zh:{loggedIn:"已登录",balanceLabel:"账户余额",accountInfo:"账户信息",inviteRewards:"邀请奖励",orderHistory:"历史订单",support:"联系客服",language:"语言",logout:"退出登录",home:"首页",myAccount:"我的账户",shopping:"商品购买",allProducts:"全部商品",catalogHeading:"上架商品",productHeading:"商品购买",searchResults:"搜索结果",heroEyebrow:"晴天号铺 · 商品商城",heroTitle:"精选账号与数字商品",heroSubtitle:"安全选购 · 即时交付",heroCopy:"商品库存与售价实时读取，支持在线下单。下单前请核对商品信息。",tagStock:"实时库存",tagPrice:"明码标价",tagDelivery:"在线交付",catalogEyebrow:"商品购买",searchPlaceholder:"搜索商品名称…",category:"商品分类",allCategories:"全部分类",sort:"商品排序",defaultSort:"默认排序",priceLowHigh:"价格从低到高",priceHighLow:"价格从高到低",stockHighLow:"库存从高到低",noProducts:"暂无上架商品",noMatches:"没有找到符合条件的商品",stockLabel:"库存",buyNow:"立即购买",notAvailable:"暂不可购买",submitting:"提交订单…",delivered:"购买成功，卡密已交付。",insufficient:"余额不足，请先联系客户充值。",catalogUpdated:"商品目录已更新。",catalogStale:"商品信息暂未完成更新，相关商品已暂停购买。",catalogEmpty:"暂无上架商品。",catalogFailed:"商品暂时无法显示，请稍后重试。",temporaryError:"账户信息暂时无法加载，已保留登录状态。请稍后再试。"}
@@ -346,7 +347,7 @@ function createProductIcon(item) {
   return wrap;
 }
 
-const PRODUCT_CACHE_KEY = "qingtian_legacy_catalog_cache_v4";
+const PRODUCT_CACHE_KEY = "qingtian_legacy_catalog_cache_v5";
 const PRODUCT_CACHE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 
 function cleanProductTitle(value) {
@@ -386,7 +387,7 @@ function saveCachedProducts(items) {
       saved_at: Date.now(),
       items: items.map(item => ({
         product_id: item.product_id, name: item.name, category: item.category,
-        icon: item.icon, icon_url: item.icon_url, description: item.description || "", is_hot: item.is_hot === true, is_recommend: item.is_recommend === true, price_cny: item.price_cny, price_usdt: item.price_usdt,
+        icon: item.icon, icon_url: item.icon_url, description: item.description || "", is_hot: item.is_hot === true, is_recommend: item.is_recommend === true, price_cny: item.price_cny,
         stock: item.stock, purchasable: item.purchasable, legacy_migrated: item.legacy_migrated === true
       }))
     }));
@@ -427,8 +428,8 @@ function drawFilteredProducts() {
     };
     items.sort((a,b)=>popularity(b)-popularity(a));
   }
-  if (sort === "price-asc") items.sort((a,b) => Number(a.price_cny ?? Number(a.price_usdt || 0) * 4) - Number(b.price_cny ?? Number(b.price_usdt || 0) * 4));
-  if (sort === "price-desc") items.sort((a,b) => Number(b.price_cny ?? Number(b.price_usdt || 0) * 4) - Number(a.price_cny ?? Number(a.price_usdt || 0) * 4));
+  if (sort === "price-asc") items.sort((a,b) => (Number.isFinite(Number(a.price_cny)) ? Number(a.price_cny) : Infinity) - (Number.isFinite(Number(b.price_cny)) ? Number(b.price_cny) : Infinity));
+  if (sort === "price-desc") items.sort((a,b) => (Number.isFinite(Number(b.price_cny)) ? Number(b.price_cny) : -Infinity) - (Number.isFinite(Number(a.price_cny)) ? Number(a.price_cny) : -Infinity));
   if (sort === "stock-desc") items.sort((a,b) => Number(b.stock || 0) - Number(a.stock || 0));
   grid.replaceChildren();
   const moreButton = $("loadMoreProducts");
@@ -461,7 +462,7 @@ function drawFilteredProducts() {
     const meta = document.createElement("div");
     meta.className = "product-meta";
     const priceAvailable = item.catalog_verified !== false && item.price_verified === true && item.legacy_migrated !== true;
-    meta.appendChild(safeText("div","product-price",formatPrice(item.price_cny ?? Number(item.price_usdt || 0)*4)));
+    meta.appendChild(safeText("div","product-price",formatPrice(item.price_cny)));
     if (!priceAvailable) meta.appendChild(safeText("div","product-price-status","价格待最新库存核验"));
     meta.appendChild(safeText("div","product-stock",SHOP_I18N[currentShopLanguage()].stockLabel+" "+Number(item.stock||0)));
     card.appendChild(meta);
@@ -544,8 +545,7 @@ async function loadProducts() {
       image_url: String(row.image_url || ""),
       is_hot: row.is_hot === true,
       is_recommend: row.is_recommend === true,
-      price_cny: Number(row.price_cny || 0),
-      price_usdt: Number(row.price_usdt || 0),
+      price_cny: row.price_cny === null || row.price_cny === undefined || row.price_cny === "" ? null : Number(row.price_cny),
       stock: Number(row.stock || 0),
       purchasable: row.purchasable === true,
       price_verified: row.price_verified === true,
