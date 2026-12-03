@@ -461,7 +461,8 @@ function drawFilteredProducts() {
     const meta = document.createElement("div");
     meta.className = "product-meta";
     const priceAvailable = item.catalog_verified !== false && item.price_verified === true && item.legacy_migrated !== true;
-    meta.appendChild(safeText("div","product-price",priceAvailable ? formatPrice(item.price_cny ?? Number(item.price_usdt || 0)*4) : "暂不可购买"));
+    meta.appendChild(safeText("div","product-price",formatPrice(item.price_cny ?? Number(item.price_usdt || 0)*4)));
+    if (!priceAvailable) meta.appendChild(safeText("div","product-price-status","价格待最新库存核验"));
     meta.appendChild(safeText("div","product-stock",SHOP_I18N[currentShopLanguage()].stockLabel+" "+Number(item.stock||0)));
     card.appendChild(meta);
     const stock = Number(item.stock || 0);
