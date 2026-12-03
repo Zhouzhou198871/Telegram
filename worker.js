@@ -447,7 +447,7 @@ async function products(request, env) {
     const catalogUpdatedAt = Number(state?.catalog_updated_at || 0);
     const catalogStale = !catalogUpdatedAt || Math.floor(Date.now()/1000) - catalogUpdatedAt > 180;
     const result = await env.DB.prepare(
-      "SELECT product_id,supplier_product_id,name,category_name,source->>'Icon' AS icon,source->>'IsHot' AS is_hot,source->>'IsRecommend' AS is_recommend,price_usdt,price_cny,stock,is_local_inventory,purchasable FROM shop_catalog WHERE is_on_sale=TRUE AND stock>0 ORDER BY category_id,name"
+      "SELECT product_id,supplier_product_id,name,category_name,source->>'Icon' AS icon,source->>'IsHot' AS is_hot,source->>'IsRecommend' AS is_recommend,COALESCE(source->>'Description',source->>'Desc',source->>'Summary',source->>'Content','') AS description,price_usdt,price_cny,stock,is_local_inventory,purchasable FROM shop_catalog WHERE is_on_sale=TRUE AND stock>0 ORDER BY category_id,name"
     ).all();
     const items = (result.results || []).map(row => ({
       product_id: row.product_id,
@@ -458,10 +458,12 @@ async function products(request, env) {
       icon_url: storefrontIconUrl(row.icon,row.name),
       is_hot: String(row.is_hot || "").toLowerCase() === "true",
       is_recommend: String(row.is_recommend || "").toLowerCase() === "true",
-      price_usdt: String(row.price_usdt),
+      description: String(row.description || ""),
+      // Retail price is exactly 2x supplier base price; raw supplier price remains unchanged for live verification.
+      price_usdt: (Number(row.price_usdt || 0) * 2).toFixed(4),
       stock: Number(row.stock || 0),
       quantity: Number(row.stock || 0),
-      price_cny: String(row.price_cny),
+      price_cny: (Number(row.price_cny || 0) * 2).toFixed(2),
       currency: "CNY",
       is_local_inventory: Boolean(row.is_local_inventory),
       price_verified: Boolean(row.is_local_inventory) || !catalogStale,
@@ -551,7 +553,7 @@ async function buy(request, env) {
     return reply(request, env, { ok: false, error: "catalog_stale", message: "商品价格和库存正在同步，请稍后重试。" }, 409);
   }
   if (!product.purchasable) return reply(request, env, { ok: false, error: "product_not_enabled_for_purchase" }, 409);
-  const amount = amountUnits(product.price_usdt);
+  const amount = amountUnits((Number(product.price_usdt) * 2).toFixed(4));
   if (!amount) return reply(request, env, { ok: false, error: "invalid_product_price" }, 503);
 
   let purchase = await env.DB.prepare(
