@@ -705,7 +705,7 @@ export default async function handler(req, res) {
     const rawBody = chunks.length ? Buffer.concat(chunks) : undefined;
 
     // Vercel Cron: refresh the supplier catalog using the existing signed internal route.
-    if (url.pathname === "/api/cron/catalog-sync" && method === "GET") {
+    if ((url.pathname === "/api/cron/catalog-sync" || (url.pathname === "/api" && url.searchParams.get("path") === "cron/catalog-sync")) && method === "GET") {
       const configured = Buffer.from(String(process.env.CRON_SECRET || ""));
       const supplied = Buffer.from(String(headers.get("authorization") || "").replace(/^Bearer\s+/i, ""));
       if (!configured.length || configured.length !== supplied.length || !timingSafeEqual(configured, supplied)) {
