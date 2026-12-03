@@ -700,6 +700,34 @@ export default async function handler(req, res) {
     }
     const rawBody = chunks.length ? Buffer.concat(chunks) : undefined;
 
+    // Vercel Cron: refresh the supplier catalog using the existing signed internal route.
+    if (url.pathname === "/api/cron/catalog-sync" && method === "GET") {
+      const configured = Buffer.from(String(process.env.CRON_SECRET || ""));
+      const supplied = Buffer.from(String(headers.get("authorization") || "").replace(/^Bearer\s+/i, ""));
+      if (!configured.length || configured.length !== supplied.length || !timingSafeEqual(configured, supplied)) {
+        return jsonResponse(res, 401, { ok: false, error: "unauthorized" });
+      }
+      try {
+        const internalUrl = new URL("/api/internal/catalog_sync", url.origin);
+        const body = Buffer.alloc(0);
+        const ts = String(Math.floor(Date.now() / 1000));
+        const nonce = crypto.randomUUID();
+        const signed = ts + "\\n" + nonce + "\\nPOST\\n" + internalUrl.pathname + "\\n";
+        const signature = createHmac("sha256", process.env.INTERNAL_API_SECRET || "").update(signed).digest("hex");
+        const internalHeaders = new Headers({
+          "X-Worker-Timestamp": ts,
+          "X-Worker-Nonce": nonce,
+          "X-Worker-Signature": signature
+        });
+        const result = await handleInternal("POST", internalUrl, internalHeaders, body, getSql());
+        if (!result) return jsonResponse(res, 404, { ok: false, error: "catalog_sync_route_not_found" });
+        return jsonResponse(res, result.status, result.body);
+      } catch (error) {
+        console.error("[scheduled_catalog_sync_failed]", String(error?.message || error));
+        return jsonResponse(res, 503, { ok: false, error: "catalog_sync_failed" });
+      }
+    }
+
     if (url.pathname === "/api/internal/legacy-shop-migration") {
       if (method !== "POST") return jsonResponse(res, 405, {ok:false,error:"method_not_allowed"});
       const body = rawBody || Buffer.alloc(0);
