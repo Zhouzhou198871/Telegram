@@ -501,7 +501,7 @@ async function renderStorefront(res) {
     const products=rows.slice(0,48).map(row=>{
       const source=row.source&&typeof row.source==="object"?row.source:{};
       return {product_id:String(row.product_id),name:String(row.name||""),category:String(row.category_name||"其他商品"),
-        price_cny:Number(row.price_cny),price_usdt:Number(row.price_usdt),price_verified:false,stock:Number(row.stock||0),
+        price_cny:Number(row.price_cny),price_verified:false,stock:Number(row.stock||0),
         purchasable:Boolean(row.purchasable)&&(Boolean(row.is_local_inventory)||fresh),icon:String(source.Icon||""),
         image_url:String(source.ImageUrl||source.ImageURL||source.Image||source.image_url||""),
         icon_url:storefrontIconUrl(source.Icon,row.name),
@@ -513,7 +513,9 @@ async function renderStorefront(res) {
         ? '<img class="product-cover-image" alt="'+escapeHtml(title)+'" loading="lazy" decoding="async" referrerpolicy="no-referrer" src="'+escapeHtml(item.image_url)+'">'
         : '<div class="product-cover-art"><span class="product-cover-kicker">'+escapeHtml(item.category)+'</span><strong>'+escapeHtml(title)+'</strong><small>QINGTIAN · DIGITAL STORE</small></div>';
       const icon=item.icon_url?'<img class="product-icon-image" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" src="'+escapeHtml(item.icon_url)+'">':'<span class="product-icon-fallback" aria-hidden="true">'+escapeHtml(title.slice(0,1)||"软")+'</span>';
-      return '<article class="product-card shop-product-card"><div class="product-cover">'+image+'</div><div class="product-card-head"><div class="product-icon-wrap">'+icon+'</div><div class="product-title-wrap"><div class="product-category">'+escapeHtml(item.category)+'</div><h3 class="product-name">'+escapeHtml(title)+'</h3></div></div>'+(desc?'<p class="product-description">'+escapeHtml(desc)+'</p>':'')+'<div class="product-meta"><div class="product-price">'+"价格实时核验中"+'</div><div class="product-stock">库存 '+item.stock+'</div></div><div class="product-stock-track"><span style="width:'+Math.max(8,Math.min(100,item.stock*5))+'%"></span></div><button type="button" class="primary-button buy-button" disabled>核对价格中</button></article>';
+      const retailCny=Number.isFinite(item.price_cny)&&item.price_cny>0?"¥"+(item.price_cny*2).toFixed(2):"价格暂不可用";
+      const priceStatus=fresh?"":'<div class="product-price-status">售价待实时核验</div>';
+      return '<article class="product-card shop-product-card"><div class="product-cover">'+image+'</div><div class="product-card-head"><div class="product-icon-wrap">'+icon+'</div><div class="product-title-wrap"><div class="product-category">'+escapeHtml(item.category)+'</div><h3 class="product-name">'+escapeHtml(title)+'</h3></div></div>'+(desc?'<p class="product-description">'+escapeHtml(desc)+'</p>':'')+'<div class="product-meta"><div class="product-price">'+retailCny+'</div>'+priceStatus+'<div class="product-stock">库存 '+item.stock+'</div></div><div class="product-stock-track"><span style="width:'+Math.max(8,Math.min(100,item.stock*5))+'%"></span></div><button type="button" class="primary-button buy-button" disabled>价格待核验</button></article>';
     }).join("");
     const placeholder='<div class="product-grid" id="productGrid" aria-live="polite">\n        <div class="loading-card" data-i18n="loadingCatalog">正在连接商品目录…</div>\n      </div>';
     html=html.replace(placeholder,'<div class="product-grid" id="productGrid" aria-live="polite">'+(cards||'<div class="empty-card">暂无上架商品</div>')+'</div>');
