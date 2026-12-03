@@ -298,9 +298,13 @@ async function handleInternal(method, url, headers, rawBody, db) {
           ON CONFLICT(product_id) DO UPDATE SET supplier_product_id=EXCLUDED.supplier_product_id,name=EXCLUDED.name,category_id=EXCLUDED.category_id,category_name=EXCLUDED.category_name,price_cny=EXCLUDED.price_cny,price_usdt=EXCLUDED.price_usdt,stock=EXCLUDED.stock,is_on_sale=EXCLUDED.is_on_sale,is_local_inventory=EXCLUDED.is_local_inventory,purchasable=EXCLUDED.purchasable,source=EXCLUDED.source,updated_at=EXCLUDED.updated_at`);
       }
       await db.unsafe("UPDATE shop_catalog SET stock=0,is_on_sale=false,purchasable=false WHERE updated_at < $1",[now]);
-      return {status:200,body:{ok:true,count:items.length,sellable:items.filter(x=>x.is_on_sale&&x.stock>0).length,updated_at:now}};
+      const sellableCount=items.filter(x=>x.is_on_sale&&x.stock>0).length;
+      await db.unsafe("INSERT INTO catalog_sync_runs(attempted_at,status,product_count,category_count,active_count,error) VALUES($1,'success',$2,$3,$4,NULL)",[new Date(now*1000).toISOString(),items.length,categoryRows.length,sellableCount]);
+      return {status:200,body:{ok:true,count:items.length,sellable:sellableCount,updated_at:now}};
     } catch (error) {
-      return {status:503,body:{ok:false,error:String(error.message||"catalog_sync_failed").slice(0,120)}};
+      const message=String(error?.message||"catalog_sync_failed").slice(0,120);
+      await db.unsafe("INSERT INTO catalog_sync_runs(attempted_at,status,product_count,category_count,active_count,error) VALUES($1,'failed',0,0,0,$2)",[new Date().toISOString(),message]).catch(()=>null);
+      return {status:503,body:{ok:false,error:message}};
     }
   }
 
