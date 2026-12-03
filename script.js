@@ -346,7 +346,7 @@ function createProductIcon(item) {
   return wrap;
 }
 
-const PRODUCT_CACHE_KEY = "qingtian_legacy_catalog_cache_v3";
+const PRODUCT_CACHE_KEY = "qingtian_legacy_catalog_cache_v4";
 const PRODUCT_CACHE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 
 function cleanProductTitle(value) {
@@ -386,7 +386,7 @@ function saveCachedProducts(items) {
       saved_at: Date.now(),
       items: items.map(item => ({
         product_id: item.product_id, name: item.name, category: item.category,
-        icon: item.icon, icon_url: item.icon_url, is_hot: item.is_hot === true, is_recommend: item.is_recommend === true, price_cny: item.price_cny, price_usdt: item.price_usdt,
+        icon: item.icon, icon_url: item.icon_url, description: item.description || "", is_hot: item.is_hot === true, is_recommend: item.is_recommend === true, price_cny: item.price_cny, price_usdt: item.price_usdt,
         stock: item.stock, purchasable: item.purchasable, legacy_migrated: item.legacy_migrated === true
       }))
     }));
@@ -474,9 +474,9 @@ function drawFilteredProducts() {
     const buyButton = document.createElement("button");
     buyButton.type = "button";
     buyButton.className = "primary-button buy-button";
-    buyButton.textContent = !priceAvailable || item.purchasable === false ? SHOP_I18N[currentShopLanguage()].notAvailable : SHOP_I18N[currentShopLanguage()].buyNow;
-    buyButton.disabled = item.legacy_migrated === true || item.catalog_verified === false || item.price_verified !== true || item.purchasable === false;
-    buyButton.addEventListener("click", () => purchase(item, buyButton));
+    buyButton.textContent = "查看商品详情";
+    buyButton.disabled = false;
+    buyButton.addEventListener("click", () => openProductSubpage(item.product_id, "product"));
     card.appendChild(buyButton);
     fragment.appendChild(card);
   }
@@ -552,6 +552,7 @@ async function loadProducts() {
     }));
     saveCachedProducts(items);
     renderProducts(items, { verified: true });
+    renderProductSubpage();
     message($("shopMessage"), "", "");
   } catch (error) {
     // Keep the cached catalog visible when a refresh fails; cached items remain non-purchasable.
@@ -563,6 +564,84 @@ async function loadProducts() {
   }
 }
 
+
+function openProductSubpage(productId, view = "product") {
+  const params = new URLSearchParams({ view, product_id: String(productId || "") });
+  window.location.assign("./shop.html?" + params.toString());
+}
+
+function fullProductDescription(item) {
+  const direct = String(item.description || item.description_zh || item.summary || "").trim();
+  const raw = direct || String(item.name || "");
+  const parts = raw.split(/[|｜]/).map(value => value.trim()).filter(Boolean);
+  const detailParts = parts.length > 1 ? parts.slice(1) : [];
+  const text = (detailParts.length ? detailParts : [direct]).filter(Boolean)
+    .filter(value => !/^\[?货号/i.test(value) && !/单次最多购买|最多购买\s*\d+/i.test(value))
+    .join(" · ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return text || "商品描述暂未由上游提供。请以商品名称、库存及购买页面展示信息为准。";
+}
+
+function renderProductSubpage() {
+  const params = new URLSearchParams(window.location.search);
+  const view = params.get("view") || "";
+  if (!["product", "usdt", "alipay"].includes(view)) return false;
+  const productId = params.get("product_id") || "";
+  const item = allProducts.find(product => String(product.product_id) === productId);
+  if (!item) return false;
+  const page = $("productSubpage");
+  const hero = document.querySelector(".shop-hero");
+  const catalog = document.querySelector(".catalog-section");
+  if (!page) return false;
+  if (hero) hero.hidden = true;
+  if (catalog) catalog.hidden = true;
+  page.hidden = false;
+  page.replaceChildren();
+
+  const back = safeText("a", "product-subpage-back", "‹ 返回商品列表");
+  back.href = "./shop.html";
+  page.appendChild(back);
+
+  const card = document.createElement("article");
+  card.className = "product-detail-panel";
+  const category = safeText("div", "product-category", item.category || "商品");
+  const title = safeText("h1", "product-detail-title", cleanProductTitle(item.name));
+  const price = safeText("div", "product-detail-price", formatPrice(item.price_cny));
+  const stock = safeText("p", "product-detail-stock", "当前库存：" + Number(item.stock || 0));
+  const descriptionTitle = safeText("h2", "product-detail-section-title", "商品描述");
+  const description = safeText("p", "product-detail-description", fullProductDescription(item));
+  card.append(category, title, price, stock, descriptionTitle, description);
+
+  if (view === "product") {
+    const methodTitle = safeText("h2", "product-detail-section-title", "选择支付方式");
+    const methods = document.createElement("div");
+    methods.className = "product-payment-methods";
+    for (const [method, label, sub] of [
+      ["alipay", "支付宝支付", "进入支付宝独立支付页面"],
+      ["usdt", "USDT 支付", "进入 USDT 独立支付页面"]
+    ]) {
+      const link = document.createElement("a");
+      link.className = "product-payment-choice";
+      link.href = "./shop.html?" + new URLSearchParams({ view: method, product_id: productId }).toString();
+      link.append(safeText("strong", "", label), safeText("span", "", sub));
+      methods.appendChild(link);
+    }
+    card.append(methodTitle, methods);
+  } else {
+    const methodTitle = safeText("h2", "product-detail-section-title", view === "alipay" ? "支付宝支付" : "USDT 支付");
+    const note = safeText("p", "product-payment-notice",
+      view === "alipay"
+        ? "支付宝商品直付接口尚未完成真实收款验收，当前页面不会发起扣款。"
+        : "USDT 商品直付订单与自动到账发货尚未完成验收，当前页面不会生成虚假收款地址。");
+    const amount = safeText("div", "product-detail-price", "应付金额：" + formatPrice(item.price_cny));
+    const backToDetail = safeText("a", "product-payment-back", "返回商品详情");
+    backToDetail.href = "./shop.html?" + new URLSearchParams({ view: "product", product_id: productId }).toString();
+    card.append(methodTitle, amount, note, backToDetail);
+  }
+  page.appendChild(card);
+  return true;
+}
 
 function showDelivery(content) {
   $("deliveryContent").textContent = String(content || "");
@@ -681,7 +760,7 @@ function initShop() {
   document.addEventListener("keydown",event=>{
     if(event.key==="Escape"&&accountMenu&&!accountMenu.hidden){accountMenu.hidden=true;accountToggle?.setAttribute("aria-expanded","false");accountToggle?.focus();}
   });
-  setShopView("home");
+  if (!renderProductSubpage()) setShopView("home");
   $("productSearch").addEventListener("input", () => {visibleProductLimit=48;drawFilteredProducts();updateShopHeading();});
   $("categoryFilter").addEventListener("change", () => {visibleProductLimit=48;drawFilteredProducts();updateShopHeading();});
   $("sortProducts").addEventListener("change", () => {visibleProductLimit=48;drawFilteredProducts();});
