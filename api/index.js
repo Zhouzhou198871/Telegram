@@ -712,7 +712,7 @@ export default async function handler(req, res) {
         const body = Buffer.alloc(0);
         const ts = String(Math.floor(Date.now() / 1000));
         const nonce = crypto.randomUUID();
-        const signed = ts + "\\n" + nonce + "\\nPOST\\n" + internalUrl.pathname + "\\n";
+        const signed = ts + "\n" + nonce + "\nPOST\n" + internalUrl.pathname + "\n";
         const signature = createHmac("sha256", process.env.INTERNAL_API_SECRET || "").update(signed).digest("hex");
         const internalHeaders = new Headers({
           "X-Worker-Timestamp": ts,
