@@ -571,17 +571,15 @@ function openProductSubpage(productId, view = "product") {
   window.location.assign("./shop.html?" + params.toString());
 }
 
-function fullProductDescription(item) {
+function fullProductDescriptionParts(item) {
   const direct = String(item.description || item.description_zh || item.summary || "").trim();
   const raw = direct || String(item.name || "");
   const parts = raw.split(/[|｜]/).map(value => value.trim()).filter(Boolean);
-  const detailParts = parts.length > 1 ? parts.slice(1) : [];
-  const text = (detailParts.length ? detailParts : [direct]).filter(Boolean)
+  const detailParts = parts.length > 1 ? parts.slice(1) : (direct ? [direct] : []);
+  return detailParts
     .filter(value => !/^\[?货号/i.test(value) && !/单次最多购买|最多购买\s*\d+/i.test(value))
-    .join(" · ")
-    .replace(/\s+/g, " ")
-    .trim();
-  return text || "商品描述暂未由上游提供。请以商品名称、库存及购买页面展示信息为准。";
+    .map(value => value.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
 }
 
 function renderProductSubpage() {
@@ -611,7 +609,17 @@ function renderProductSubpage() {
   const price = safeText("div", "product-detail-price", formatPrice(item.price_cny));
   const stock = safeText("p", "product-detail-stock", "当前库存：" + Number(item.stock || 0));
   const descriptionTitle = safeText("h2", "product-detail-section-title", "商品描述");
-  const description = safeText("p", "product-detail-description", fullProductDescription(item));
+  const description = document.createElement("div");
+  description.className = "product-detail-description";
+  const descriptionParts = fullProductDescriptionParts(item);
+  if (descriptionParts.length) {
+    const list = document.createElement("ul");
+    list.className = "product-detail-description-list";
+    for (const part of descriptionParts) list.appendChild(safeText("li", "", part));
+    description.appendChild(list);
+  } else {
+    description.appendChild(safeText("p", "", "上游当前未提供独立商品说明。"));
+  }
   card.append(category, title, price, stock, descriptionTitle, description);
 
   if (view === "product") {
