@@ -347,7 +347,7 @@ function createProductIcon(item) {
   return wrap;
 }
 
-const PRODUCT_CACHE_KEY = "qingtian_legacy_catalog_cache_v5";
+const PRODUCT_CACHE_KEY = "qingtian_legacy_catalog_cache_v6";
 const PRODUCT_CACHE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 
 function cleanProductTitle(value) {
@@ -360,13 +360,11 @@ function cleanProductTitle(value) {
 }
 
 function cleanProductDescription(item) {
-  const raw = String(item.description || item.description_zh || item.summary || item.name || "");
+  const raw = String(item.description || item.description_zh || item.summary || "").trim();
   const parts = raw.split(/[|｜]/).map(x => x.trim()).filter(Boolean);
-  const details = parts.length > 1 ? parts.slice(1) : [];
-  const text = details
+  const text = parts
     .filter(x => !/^\[?货号/i.test(x) && !/单次最多购买|最多购买\s*\d+/i.test(x))
     .join(" · ")
-    .replace(/^[^\p{L}\p{N}]+/u, "")
     .replace(/\s+/g, " ")
     .trim();
   return text.length > 76 ? text.slice(0, 73) + "…" : text;
@@ -573,10 +571,8 @@ function openProductSubpage(productId, view = "product") {
 
 function fullProductDescriptionParts(item) {
   const direct = String(item.description || item.description_zh || item.summary || "").trim();
-  const raw = direct || String(item.name || "");
-  const parts = raw.split(/[|｜]/).map(value => value.trim()).filter(Boolean);
-  const detailParts = parts.length > 1 ? parts.slice(1) : (direct ? [direct] : []);
-  return detailParts
+  const parts = direct.split(/[|｜]/).map(value => value.trim()).filter(Boolean);
+  return parts
     .filter(value => !/^\[?货号/i.test(value) && !/单次最多购买|最多购买\s*\d+/i.test(value))
     .map(value => value.replace(/\s+/g, " ").trim())
     .filter(Boolean);
