@@ -479,7 +479,7 @@ function drawFilteredProducts() {
     const priceAvailable = item.catalog_verified !== false && item.price_verified === true && item.legacy_migrated !== true;
     const priceWrap = document.createElement("div");
     priceWrap.className = "product-price-wrap";
-    priceWrap.appendChild(safeText("div", "product-price-label", "零售价 · 上游价格 × 2"));
+    priceWrap.appendChild(safeText("div", "product-price-label", "售价"));
     priceWrap.appendChild(safeText("div", "product-price", formatPrice(item.price_cny)));
     meta.appendChild(priceWrap);
     if (!priceAvailable) meta.appendChild(safeText("div","product-price-status","价格待最新库存核验"));
@@ -626,7 +626,7 @@ function renderProductSubpage() {
   const detailBadges = document.createElement("div");
   detailBadges.className = "product-badges product-detail-badges";
   appendProductBadges({appendChild: node => detailBadges.appendChild(node)}, item);
-  const priceLabel = safeText("div", "product-price-label", "零售价 · 上游价格 × 2");
+  const priceLabel = safeText("div", "product-price-label", "售价");
   const price = safeText("div", "product-detail-price", formatPrice(item.price_cny));
   const stock = safeText("p", "product-detail-stock", "当前库存：" + Number(item.stock || 0));
   const sku = safeText("p", "product-detail-sku", "商品编号：" + String(item.product_id || "—"));
