@@ -745,3 +745,9 @@ body[data-page="shop"] .product-detail-sku{margin:5px 0;color:#8291a5;font-size:
   body[data-page="shop"] .product-badges{gap:5px}
   body[data-page="shop"] .product-badge{font-size:9px;padding:3px 7px}
 }
+
+/* Keep the retail price label compact on narrow product cards. */
+body[data-page="shop"] .product-price-wrap{gap:2px}
+body[data-page="shop"] .product-price-label{font-size:11px;line-height:1.35;color:#8291a5}
+body[data-page="shop"] .product-meta{flex-wrap:wrap;align-items:flex-end;row-gap:5px}
+body[data-page="shop"] .product-price-status{flex-basis:100%;font-size:10px;line-height:1.4}
