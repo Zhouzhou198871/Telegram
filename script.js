@@ -480,9 +480,9 @@ function drawFilteredProducts() {
     const priceWrap = document.createElement("div");
     priceWrap.className = "product-price-wrap";
     priceWrap.appendChild(safeText("div", "product-price-label", "售价"));
-    priceWrap.appendChild(safeText("div", "product-price", formatPrice(item.price_cny)));
+    priceWrap.appendChild(safeText("div", "product-price", priceAvailable ? formatPrice(item.price_cny) : "暂未核验"));
     meta.appendChild(priceWrap);
-    if (!priceAvailable) meta.appendChild(safeText("div","product-price-status","价格待最新库存核验"));
+    if (!priceAvailable) priceWrap.appendChild(safeText("div","product-price-status","价格信息待核实，暂不支持下单"));
     meta.appendChild(safeText("div","product-stock",SHOP_I18N[currentShopLanguage()].stockLabel+" "+Number(item.stock||0)));
     card.appendChild(meta);
     const stock = Number(item.stock || 0);
@@ -626,8 +626,9 @@ function renderProductSubpage() {
   const detailBadges = document.createElement("div");
   detailBadges.className = "product-badges product-detail-badges";
   appendProductBadges({appendChild: node => detailBadges.appendChild(node)}, item);
+  const detailPriceAvailable = item.catalog_verified !== false && item.price_verified === true && item.legacy_migrated !== true;
   const priceLabel = safeText("div", "product-price-label", "售价");
-  const price = safeText("div", "product-detail-price", formatPrice(item.price_cny));
+  const price = safeText("div", "product-detail-price", detailPriceAvailable ? formatPrice(item.price_cny) : "暂未核验");
   const stock = safeText("p", "product-detail-stock", "当前库存：" + Number(item.stock || 0));
   const sku = safeText("p", "product-detail-sku", "商品编号：" + String(item.product_id || "—"));
   const descriptionTitle = safeText("h2", "product-detail-section-title", "商品描述");
@@ -642,7 +643,7 @@ function renderProductSubpage() {
   } else {
     description.appendChild(safeText("p", "", "该商品暂未提供详细说明，请以商品名称、分类及当前库存信息为准。"));
   }
-  card.append(category, title, detailBadges, priceLabel, price, stock, sku, descriptionTitle, description);
+  card.append(category, title, detailBadges, priceLabel, price, ...(detailPriceAvailable ? [] : [safeText("p", "product-price-status product-detail-price-status", "价格信息待核实，暂不支持下单")]), stock, sku, descriptionTitle, description);
 
   if (view === "product") {
     const methodTitle = safeText("h2", "product-detail-section-title", "选择支付方式");
