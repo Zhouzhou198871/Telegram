@@ -367,7 +367,7 @@ function cleanProductDescription(item) {
     .join(" · ")
     .replace(/\s+/g, " ")
     .trim();
-  return text.length > 76 ? text.slice(0, 73) + "…" : text;
+  return text.length > 156 ? text.slice(0, 153) + "…" : text;
 }
 
 function readCachedProducts() {
@@ -390,6 +390,22 @@ function saveCachedProducts(items) {
       }))
     }));
   } catch {}
+}
+
+
+function appendProductBadges(container, item) {
+  const badges = document.createElement("div");
+  badges.className = "product-badges";
+  const add = (label, kind = "") => {
+    const badge = safeText("span", "product-badge" + (kind ? " " + kind : ""), label);
+    badges.appendChild(badge);
+  };
+  if (item.is_hot === true) add("热销商品", "is-hot");
+  if (item.is_recommend === true) add("精选推荐", "is-recommend");
+  if (item.price_verified === true) add("价格实时同步", "is-live");
+  add(item.purchasable === true ? "支持在线下单" : "暂不可购买", item.purchasable === true ? "is-ready" : "is-muted");
+  if (Number(item.stock || 0) > 0) add("现货 " + Number(item.stock || 0) + " 件", "is-stock");
+  container.appendChild(badges);
 }
 
 function drawFilteredProducts() {
@@ -455,12 +471,17 @@ function drawFilteredProducts() {
     titleWrap.appendChild(safeText("h3", "product-name", cleanProductTitle(item.name), "数字商品"));
     cardHead.appendChild(titleWrap);
     card.appendChild(cardHead);
+    appendProductBadges(card, item);
     const description = cleanProductDescription(item);
     if (description) card.appendChild(safeText("p", "product-description", description, ""));
     const meta = document.createElement("div");
     meta.className = "product-meta";
     const priceAvailable = item.catalog_verified !== false && item.price_verified === true && item.legacy_migrated !== true;
-    meta.appendChild(safeText("div","product-price",formatPrice(item.price_cny)));
+    const priceWrap = document.createElement("div");
+    priceWrap.className = "product-price-wrap";
+    priceWrap.appendChild(safeText("div", "product-price-label", "零售价 · 上游价格 × 2"));
+    priceWrap.appendChild(safeText("div", "product-price", formatPrice(item.price_cny)));
+    meta.appendChild(priceWrap);
     if (!priceAvailable) meta.appendChild(safeText("div","product-price-status","价格待最新库存核验"));
     meta.appendChild(safeText("div","product-stock",SHOP_I18N[currentShopLanguage()].stockLabel+" "+Number(item.stock||0)));
     card.appendChild(meta);
@@ -602,8 +623,13 @@ function renderProductSubpage() {
   card.className = "product-detail-panel";
   const category = safeText("div", "product-category", item.category || "商品");
   const title = safeText("h1", "product-detail-title", cleanProductTitle(item.name));
+  const detailBadges = document.createElement("div");
+  detailBadges.className = "product-badges product-detail-badges";
+  appendProductBadges({appendChild: node => detailBadges.appendChild(node)}, item);
+  const priceLabel = safeText("div", "product-price-label", "零售价 · 上游价格 × 2");
   const price = safeText("div", "product-detail-price", formatPrice(item.price_cny));
   const stock = safeText("p", "product-detail-stock", "当前库存：" + Number(item.stock || 0));
+  const sku = safeText("p", "product-detail-sku", "商品编号：" + String(item.product_id || "—"));
   const descriptionTitle = safeText("h2", "product-detail-section-title", "商品描述");
   const description = document.createElement("div");
   description.className = "product-detail-description";
@@ -614,9 +640,9 @@ function renderProductSubpage() {
     for (const part of descriptionParts) list.appendChild(safeText("li", "", part));
     description.appendChild(list);
   } else {
-    description.appendChild(safeText("p", "", "上游当前未提供独立商品说明。"));
+    description.appendChild(safeText("p", "", "该商品暂未提供详细说明，请以商品名称、分类及当前库存信息为准。"));
   }
-  card.append(category, title, price, stock, descriptionTitle, description);
+  card.append(category, title, detailBadges, priceLabel, price, stock, sku, descriptionTitle, description);
 
   if (view === "product") {
     const methodTitle = safeText("h2", "product-detail-section-title", "选择支付方式");
