@@ -59,7 +59,7 @@ body > header .account-subnav a[aria-current="page"]{background:#edf5ff!importan
 <div class="wb-row wb-between"><h2>API 密钥</h2><button class="wb-btn primary" id="wbCreateKey">创建 API 密钥</button></div>
 <p>密钥只在创建时完整展示一次。建议为不同应用分别创建密钥；不要将密钥写入前端网页、公开仓库或截图。发现泄露请立即撤销。</p><div class="wb-row"><input class="wb-input" id="wbKeyLabel" maxlength="40" autocomplete="off" placeholder="密钥名称，例如：自有系统"><span class="wb-hint">最多 40 个字符</span></div>
 <div id="wbNewKey" hidden><div class="wb-status good">新密钥已生成，请立即复制保存。关闭页面后无法再次查看完整密钥。</div><div class="wb-row"><input class="wb-input" id="wbNewKeyValue" readonly><button class="wb-btn" id="wbCopyNewKey">复制密钥</button></div></div>
-<div id="wbKeys"><div class="wb-empty">正在读取密钥…</div></div>
+<div id="wbKeys"><div class="wb-empty">正在读取密钥…</div></div><p id="wbActionMessage" class="wb-status" role="status" aria-live="polite" hidden></p>
 </section>
 <section class="wb-section">
 <h2>商品 API 测试</h2>
