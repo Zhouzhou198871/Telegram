@@ -88,7 +88,8 @@ test("storefront uses a live USDT/CNY quote and snapshots the rate for balance o
   assert.match(worker, /api\.coingecko\.com\/api\/v3\/simple\/price\?ids=tether&vs_currencies=cny/);
   assert.match(worker, /const fxPaths = new Set\(\[.*"\/api\/user\/api-keys"/);
   assert.match(worker, /ALTER TABLE web_purchases ADD COLUMN IF NOT EXISTS exchange_rate_cny/);
-  assert.match(worker, /exchange_rate_cny\) SELECT [\\s\\S]*?\.bind\(orderId, user\.id, productId, money\(amount\), amount, idem, now, now, INTERNAL_CNY_PER_USDT\)/);
+  assert.ok(worker.includes("exchange_rate_cny) SELECT"));
+  assert.ok(worker.includes(".bind(orderId, user.id, productId, money(amount), amount, idem, now, now, INTERNAL_CNY_PER_USDT)"));
   assert.match(worker, /Number\(row\.exchange_rate_cny \|\| INTERNAL_CNY_PER_USDT\)/);
   assert.doesNotMatch(worker, /const INTERNAL_CNY_PER_USDT = 4/);
   assert.doesNotMatch(script, /Number\(user\.balance \|\| 0\) \* 4/);
