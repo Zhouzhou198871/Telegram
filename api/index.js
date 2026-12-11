@@ -3,7 +3,7 @@ import { storefrontIconUrl } from "../product-icons.js";
 import { readFile } from "node:fs/promises";
 import postgres from "postgres";
 import nodemailer from "nodemailer";
-import { createHash, createHmac, timingSafeEqual, createCipheriv, createDecipheriv } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual, createCipheriv, createDecipheriv, createPublicKey, verify as verifySignature } from "node:crypto";
 
 export const config = { api: { bodyParser: false } };
 let sqlClient;
@@ -125,6 +125,39 @@ async function verifyInternal(method, url, headers, rawBody, db, secretOverride)
   await db.unsafe("DELETE FROM api_nonces WHERE expires_at < $1", [now]);
   const inserted = await db.unsafe("INSERT INTO api_nonces(nonce,expires_at) VALUES($1,$2) ON CONFLICT(nonce) DO NOTHING RETURNING nonce", [nonce, Number(ts)+120]);
   return inserted.length === 1;
+}
+
+let githubOidcJwksCache = null;
+let githubOidcJwksExpiresAt = 0;
+async function verifyGitHubActionsToken(token) {
+  try {
+    const parts=String(token||"").split(".");
+    if(parts.length!==3)return false;
+    const header=JSON.parse(Buffer.from(parts[0],"base64url").toString("utf8"));
+    const claims=JSON.parse(Buffer.from(parts[1],"base64url").toString("utf8"));
+    const now=Math.floor(Date.now()/1000);
+    const audience=Array.isArray(claims.aud)?claims.aud:[claims.aud];
+    if(header.alg!=="RS256" || claims.iss!=="https://token.actions.githubusercontent.com" ||
+      !audience.includes("qingtian-catalog-sync") ||
+      claims.repository!=="Zhouzhou198871/Telegram" ||
+      claims.ref!=="refs/heads/main" ||
+      claims.workflow_ref!=="Zhouzhou198871/Telegram/.github/workflows/catalog-sync.yml@refs/heads/main" ||
+      claims.event_name!=="schedule" && claims.event_name!=="workflow_dispatch" ||
+      !Number.isFinite(Number(claims.exp)) || Number(claims.exp)<=now ||
+      Number(claims.iat)>now+60 || Number(claims.nbf||0)>now+60) return false;
+    if(!githubOidcJwksCache || githubOidcJwksExpiresAt<now) {
+      const response=await fetch("https://token.actions.githubusercontent.com/.well-known/jwks",{signal:AbortSignal.timeout(8000)});
+      if(!response.ok)return false;
+      githubOidcJwksCache=await response.json();
+      githubOidcJwksExpiresAt=now+3600;
+    }
+    const jwk=(githubOidcJwksCache.keys||[]).find(key=>key.kid===header.kid && key.kty==="RSA");
+    if(!jwk)return false;
+    const publicKey=createPublicKey({key:jwk,format:"jwk"});
+    return verifySignature("RSA-SHA256",Buffer.from(parts[0]+"."+parts[1]),publicKey,Buffer.from(parts[2],"base64url"));
+  } catch {
+    return false;
+  }
 }
 
 async function handleInternal(method, url, headers, rawBody, db) {
@@ -704,31 +737,28 @@ export default async function handler(req, res) {
     }
     const rawBody = chunks.length ? Buffer.concat(chunks) : undefined;
 
-    // Vercel Cron: refresh the supplier catalog using the existing signed internal route.
-    if ((url.pathname === "/api/cron/catalog-sync" || (url.pathname === "/api" && url.searchParams.get("path") === "cron/catalog-sync")) && method === "GET") {
-      const configured = Buffer.from(String(process.env.CRON_SECRET || ""));
-      const supplied = Buffer.from(String(headers.get("authorization") || "").replace(/^Bearer\s+/i, ""));
-      if (!configured.length || configured.length !== supplied.length || !timingSafeEqual(configured, supplied)) {
-        return jsonResponse(res, 401, { ok: false, error: "unauthorized" });
-      }
+    // Scheduled catalog refresh: Vercel Cron or a GitHub Actions OIDC identity.
+    if ((url.pathname === "/api/cron/catalog-sync" || (url.pathname === "/api" && url.searchParams.get("path") === "cron/catalog-sync")) && ["GET","POST"].includes(method)) {
+      const authorization=String(headers.get("authorization")||"");
+      const configured=Buffer.from(String(process.env.CRON_SECRET||""));
+      const supplied=Buffer.from(authorization.replace(/^Bearer\\s+/i,""));
+      const validVercelCron=method==="GET" && configured.length>0 && configured.length===supplied.length && timingSafeEqual(configured,supplied);
+      const validGitHubActions=method==="POST" && await verifyGitHubActionsToken(authorization.replace(/^Bearer\\s+/i,""));
+      if(!validVercelCron && !validGitHubActions) return jsonResponse(res,401,{ok:false,error:"unauthorized"});
       try {
-        const internalUrl = new URL("/api/internal/catalog_sync", url.origin);
-        const body = Buffer.alloc(0);
-        const ts = String(Math.floor(Date.now() / 1000));
-        const nonce = crypto.randomUUID();
-        const signed = ts + "\n" + nonce + "\nPOST\n" + internalUrl.pathname + "\n";
-        const signature = createHmac("sha256", process.env.INTERNAL_API_SECRET || "").update(signed).digest("hex");
-        const internalHeaders = new Headers({
-          "X-Worker-Timestamp": ts,
-          "X-Worker-Nonce": nonce,
-          "X-Worker-Signature": signature
-        });
-        const result = await handleInternal("POST", internalUrl, internalHeaders, body, getSql());
-        if (!result) return jsonResponse(res, 404, { ok: false, error: "catalog_sync_route_not_found" });
-        return jsonResponse(res, result.status, result.body);
-      } catch (error) {
-        console.error("[scheduled_catalog_sync_failed]", String(error?.message || error));
-        return jsonResponse(res, 503, { ok: false, error: "catalog_sync_failed" });
+        const internalUrl=new URL("/api/internal/catalog_sync",url.origin);
+        const body=Buffer.alloc(0);
+        const ts=String(Math.floor(Date.now()/1000));
+        const nonce=crypto.randomUUID();
+        const signed=ts+"\\n"+nonce+"\\nPOST\\n"+internalUrl.pathname+"\\n";
+        const signature=createHmac("sha256",process.env.INTERNAL_API_SECRET||"").update(signed).digest("hex");
+        const internalHeaders=new Headers({"X-Worker-Timestamp":ts,"X-Worker-Nonce":nonce,"X-Worker-Signature":signature});
+        const result=await handleInternal("POST",internalUrl,internalHeaders,body,getSql());
+        if(!result)return jsonResponse(res,404,{ok:false,error:"catalog_sync_route_not_found"});
+        return jsonResponse(res,result.status,result.body);
+      } catch(error) {
+        console.error("[scheduled_catalog_sync_failed]",String(error?.message||error));
+        return jsonResponse(res,503,{ok:false,error:"catalog_sync_failed"});
       }
     }
 
