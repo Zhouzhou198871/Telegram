@@ -420,3 +420,15 @@ test("modified storefront and order scripts receive new cache-busting versions",
 test("expired and failed-delivery orders receive warning styling", () => {
   assert.ok(read("orders.js").includes('expired:"status-failed",delivery_failed:"status-failed"'));
 });
+
+
+test("supplier fulfillment atomically claims an order before calling the supplier, preventing concurrent duplicate purchases", () => {
+  const api=read("api/index.js");
+  const start=api.indexOf('if (path === "/api/internal/buy" && method === "POST")');
+  const end=api.indexOf("\\n  if (buyStatusMatch && method === "GET")",start);
+  const source=api.slice(start,end);
+  assert.match(source,/INSERT INTO shop_supplier_orders\\(order_id,user_id,status,created_at,updated_at\\)[^"]*ON CONFLICT\\(order_id\\) DO NOTHING RETURNING order_id/);
+  assert.match(source,/if \\(!claimed\\.length\\) \\{/);
+  assert.doesNotMatch(source,/INSERT INTO shop_supplier_orders\\(order_id,user_id,status,created_at,updated_at\\)VALUES\\(\\$1,\\$2,'processing',\\$3,\\$3\\)"/);
+  assert.ok(source.indexOf("if (!claimed.length)") < source.indexOf('fetch("http://167.253.96.220:8001/api/buy"'));
+});
