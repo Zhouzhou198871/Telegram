@@ -492,3 +492,18 @@ test("legacy SHA-256 password hashes are upgraded and auth fails closed without 
   assert.match(worker, /if\(!env\.CODE_PEPPER\)return reply\(request,env,\{ok:false,error:"auth_not_configured"\},503\)/);
   assert.match(worker, /const ip=requestClientIp\(request\),ipHash=/);
 });
+
+test("Alipay recharge callbacks enforce the 120-second deadline before crediting balance", () => {
+  const source=read("worker.js");
+  const callback=source.slice(source.indexOf("async function alipayNotify("),source.indexOf("async function reconcileQingtianPayRecharge("));
+  assert.match(callback,/created_at\|\|0\)\+120/);
+  assert.match(callback,/payment_received_after_expiry/);
+  assert.match(callback,/created_at\+120>=\?/);
+  assert.match(callback,/!p\.gmt_payment/);
+  const jsapi=read("payment-worker.js");
+  assert.match(jsapi,/expires=Number\(rows\[0\]\.created_at\)\+120/);
+  assert.match(jsapi,/timeout_express:"2m"/);
+  assert.match(jsapi,/r\.created_at/);
+  assert.match(jsapi,/created_at\+120>\=\$1/);
+  assert.match(jsapi,/!p\.gmt_payment/);
+});
