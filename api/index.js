@@ -163,6 +163,14 @@ async function verifyGitHubActionsToken(token) {
   }
 }
 
+let supplierOrderSchemaReady = false;
+async function ensureSupplierOrderSchema(db) {
+  if (supplierOrderSchemaReady) return;
+  await db.unsafe("CREATE TABLE IF NOT EXISTS shop_supplier_orders (order_id TEXT PRIMARY KEY,user_id TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'pending',supplier_order_id TEXT,delivery_ciphertext TEXT,error_code TEXT,created_at BIGINT NOT NULL,updated_at BIGINT NOT NULL)");
+  await db.unsafe("CREATE UNIQUE INDEX IF NOT EXISTS shop_supplier_orders_order_id_uidx ON shop_supplier_orders(order_id)");
+  supplierOrderSchemaReady = true;
+}
+
 async function handleInternal(method, url, headers, rawBody, db) {
   const path = url.pathname;
   const buyStatusMatch = path.match(/^\/api\/internal\/buy\/([a-f0-9-]{36})$/i);
@@ -172,6 +180,9 @@ async function handleInternal(method, url, headers, rawBody, db) {
   if (path !== "/api/internal/send_email" && path !== "/api/internal/buy" && !buyStatusMatch && !supplierDeliverMatch && !catalogSync && !catalogSnapshotSync) return null;
   const authorized = await verifyInternal(method, url, headers, rawBody, db, catalogSnapshotSync ? (process.env.CATALOG_SYNC_SECRET || "") : undefined).catch(() => false);
   if (!authorized) return { status: 401, body: { ok:false, error:"unauthorized" } };
+  if ((path === "/api/internal/buy" && method === "POST") || buyStatusMatch || supplierDeliverMatch) {
+    await ensureSupplierOrderSchema(db);
+  }
 
   if (supplierDeliverMatch && method === "POST") {
     let data = {};
