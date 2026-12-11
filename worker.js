@@ -1225,17 +1225,20 @@ async function alipayNotify(request,env) {
       const productOrder=await env.DB.prepare("SELECT * FROM product_payment_orders WHERE order_id=?").bind(orderNo).first();
         if(!productOrder||Number(productOrder.amount_cny).toFixed(2)!==amount||!["ALIPAY","ALIPAY_WAP"].includes(String(productOrder.payment_method||"ALIPAY"))) return new Response("fail",{status:400});
         const paidAt=alipayPaidAtUnix(p.gmt_payment||p.notify_time,now),deadline=Number(productOrder.payment_expires_at||Number(productOrder.created_at||0)+120);
-        if(["expired","failed"].includes(String(productOrder.status))) {
-          if(paidAt>deadline) await env.DB.prepare("UPDATE product_payment_orders SET error_code='payment_received_after_expiry',trade_no=COALESCE(?,trade_no),paid_at=?,updated_at=? WHERE order_id=?").bind(tradeNo,paidAt,now,orderNo).run();
+        if(["paid","pending_delivery","processing","delivered","delivery_failed"].includes(String(productOrder.status))) {
+          await deliverPaidProductOrder(env,orderNo);
           return new Response("success");
         }
+        if(productOrder.status==="failed"||(productOrder.status==="expired"&&productOrder.error_code!=="payment_order_expired")) return new Response("success");
+        if(!p.gmt_payment) return new Response("fail",{status:400});
         if(paidAt>deadline) {
-          await env.DB.prepare("UPDATE product_payment_orders SET status='expired',error_code='payment_received_after_expiry',trade_no=COALESCE(?,trade_no),paid_at=?,updated_at=? WHERE order_id=? AND status='pending'").bind(tradeNo,paidAt,now,orderNo).run();
+          await env.DB.prepare("UPDATE product_payment_orders SET status='expired',error_code='payment_received_after_expiry',trade_no=COALESCE(?,trade_no),paid_at=?,updated_at=? WHERE order_id=? AND status IN ('pending','expired')").bind(tradeNo,paidAt,now,orderNo).run();
           return new Response("success");
         }
-        if(productOrder.status==="pending") await env.DB.prepare("UPDATE product_payment_orders SET status='paid',trade_no=?,paid_at=?,updated_at=? WHERE order_id=? AND status='pending'")
-          .bind(tradeNo,paidAt,now,orderNo).run();
-      await deliverPaidProductOrder(env,orderNo);
+        const markedPaid=await env.DB.prepare("UPDATE product_payment_orders SET status='paid',error_code=NULL,trade_no=?,paid_at=?,updated_at=? WHERE order_id=? AND status IN ('pending','expired') AND (status='pending' OR error_code='payment_order_expired') AND COALESCE(payment_expires_at,created_at+120)>=? RETURNING order_id")
+          .bind(tradeNo,paidAt,now,orderNo,paidAt).first();
+        if(!markedPaid&&productOrder.status!=="paid") return new Response("success");
+        await deliverPaidProductOrder(env,orderNo);
     }
     return new Response("success");
   } catch(error) {
@@ -1604,20 +1607,17 @@ async function qingtianPayWebhook(request,env) {
   const paymentOrderNo=String(body.order_no||"").trim(),amountMinor=Number(body.amount_minor);
   if(!paymentOrderNo||!Number.isSafeInteger(amountMinor)||amountMinor<=0||String(body.currency||"CNY").toUpperCase()!=="CNY") return reply(request,env,{ok:false,error:"invalid_paid_event"},400);
   const now=Math.floor(Date.now()/1000);
-  const recharge=await env.DB.prepare("SELECT r.order_id,r.amount_cny,r.status,r.created_at,p.payment_expires_at FROM qingtianpay_recharge_links p JOIN recharge_orders r ON r.order_id=p.order_id WHERE p.qingtianpay_order_no=?").bind(paymentOrderNo).first();
+  const recharge=await env.DB.prepare("SELECT r.order_id,r.amount_cny,r.status,r.error_code,r.created_at,p.payment_expires_at FROM qingtianpay_recharge_links p JOIN recharge_orders r ON r.order_id=p.order_id WHERE p.qingtianpay_order_no=?").bind(paymentOrderNo).first();
   if(recharge) {
     if(Math.round(Number(recharge.amount_cny)*100)!==amountMinor) return reply(request,env,{ok:false,error:"payment_amount_mismatch"},409);
     if(recharge.status==="paid") return reply(request,env,{ok:true,already_paid:true});
     const paidAt=qingtianPaidAtUnix(body.paid_at,now),deadline=Number(recharge.payment_expires_at||Number(recharge.created_at||0)+120);
-    if(recharge.status==="expired") {
-      if(paidAt>deadline) await env.DB.prepare("UPDATE recharge_orders SET error_code='payment_received_after_expiry',paid_at=?,updated_at=? WHERE order_id=?").bind(paidAt,now,recharge.order_id).run();
-      return reply(request,env,{ok:true,expired:true,order_id:recharge.order_id});
-    }
+    if(recharge.status!=="pending"&&!(recharge.status==="expired"&&recharge.error_code==="payment_order_expired")) return reply(request,env,{ok:true,expired:true,order_id:recharge.order_id});
     if(paidAt>deadline) {
-      await env.DB.prepare("UPDATE recharge_orders SET status='expired',error_code='payment_received_after_expiry',paid_at=?,updated_at=? WHERE order_id=? AND status='pending'").bind(paidAt,now,recharge.order_id).run();
+      await env.DB.prepare("UPDATE recharge_orders SET status='expired',error_code='payment_received_after_expiry',paid_at=?,updated_at=? WHERE order_id=? AND status IN ('pending','expired')").bind(paidAt,now,recharge.order_id).run();
       return reply(request,env,{ok:true,expired:true,order_id:recharge.order_id});
     }
-    const paid=await env.DB.prepare("WITH paid AS (UPDATE recharge_orders SET status='paid',paid_at=?,updated_at=? WHERE order_id=? AND status='pending' RETURNING user_id,credit_units) UPDATE users SET balance_units=users.balance_units+paid.credit_units,balance=ROUND((users.balance_units+paid.credit_units)/10000.0,4),updated_at=? FROM paid WHERE users.id=paid.user_id RETURNING users.id").bind(paidAt,now,recharge.order_id,now).first();
+    const paid=await env.DB.prepare("WITH paid AS (UPDATE recharge_orders SET status='paid',error_code=NULL,paid_at=?,updated_at=? WHERE order_id=? AND status IN ('pending','expired') AND (status='pending' OR error_code='payment_order_expired') AND COALESCE((SELECT payment_expires_at FROM qingtianpay_recharge_links WHERE order_id=recharge_orders.order_id),created_at+120)>=? RETURNING user_id,credit_units) UPDATE users SET balance_units=users.balance_units+paid.credit_units,balance=ROUND((users.balance_units+paid.credit_units)/10000.0,4),updated_at=? FROM paid WHERE users.id=paid.user_id RETURNING users.id").bind(paidAt,now,recharge.order_id,paidAt,now).first();
     if(!paid) {
       const current=await env.DB.prepare("SELECT status,amount_cny FROM recharge_orders WHERE order_id=?").bind(recharge.order_id).first();
       if(current?.status==="paid"&&Math.round(Number(current.amount_cny)*100)===amountMinor) return reply(request,env,{ok:true,already_paid:true});
@@ -1625,17 +1625,17 @@ async function qingtianPayWebhook(request,env) {
     }
     return reply(request,env,{ok:true,credited:true,order_id:recharge.order_id});
   }
-  const product=await env.DB.prepare("SELECT order_id,amount_cny,status,payment_expires_at,created_at FROM product_payment_orders WHERE qingtianpay_order_no=?").bind(paymentOrderNo).first();
+  const product=await env.DB.prepare("SELECT order_id,amount_cny,status,error_code,payment_expires_at,created_at FROM product_payment_orders WHERE qingtianpay_order_no=?").bind(paymentOrderNo).first();
   if(product) {
     if(Math.round(Number(product.amount_cny)*100)!==amountMinor) return reply(request,env,{ok:false,error:"payment_amount_mismatch"},409);
     if(["paid","processing","pending_delivery","delivered","delivery_failed"].includes(String(product.status))) return reply(request,env,{ok:true,already_paid:true});
-    if(["expired","failed"].includes(String(product.status))) return reply(request,env,{ok:true,expired:true,order_id:product.order_id});
+    if(product.status==="failed"||(product.status==="expired"&&product.error_code!=="payment_order_expired")) return reply(request,env,{ok:true,expired:true,order_id:product.order_id});
     const paidAt=qingtianPaidAtUnix(body.paid_at,now),deadline=Number(product.payment_expires_at||Number(product.created_at||0)+120);
     if(paidAt>deadline) {
-      await env.DB.prepare("UPDATE product_payment_orders SET status='expired',error_code='payment_received_after_expiry',trade_no=COALESCE(?,trade_no),paid_at=?,updated_at=? WHERE order_id=? AND status='pending'").bind(body.trade_no?String(body.trade_no):null,paidAt,now,product.order_id).run();
+      await env.DB.prepare("UPDATE product_payment_orders SET status='expired',error_code='payment_received_after_expiry',trade_no=COALESCE(?,trade_no),paid_at=?,updated_at=? WHERE order_id=? AND status IN ('pending','expired')").bind(body.trade_no?String(body.trade_no):null,paidAt,now,product.order_id).run();
       return reply(request,env,{ok:true,expired:true,order_id:product.order_id});
     }
-    const changed=await env.DB.prepare("UPDATE product_payment_orders SET status='paid',trade_no=COALESCE(?,trade_no),paid_at=?,updated_at=? WHERE order_id=? AND status='pending' RETURNING order_id").bind(body.trade_no?String(body.trade_no):null,paidAt,now,product.order_id).first();
+    const changed=await env.DB.prepare("UPDATE product_payment_orders SET status='paid',error_code=NULL,trade_no=COALESCE(?,trade_no),paid_at=?,updated_at=? WHERE order_id=? AND status IN ('pending','expired') AND (status='pending' OR error_code='payment_order_expired') AND COALESCE(payment_expires_at,created_at+120)>=? RETURNING order_id").bind(body.trade_no?String(body.trade_no):null,paidAt,now,product.order_id,paidAt).first();
     if(!changed) return reply(request,env,{ok:false,error:"product_order_not_pending"},409);
     await deliverPaidProductOrder(env,product.order_id);
     return reply(request,env,{ok:true,paid:true,order_id:product.order_id});
