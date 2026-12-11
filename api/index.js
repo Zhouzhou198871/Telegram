@@ -142,7 +142,7 @@ async function verifyGitHubActionsToken(token) {
       claims.repository!=="Zhouzhou198871/Telegram" ||
       claims.ref!=="refs/heads/main" ||
       claims.workflow_ref!=="Zhouzhou198871/Telegram/.github/workflows/catalog-sync.yml@refs/heads/main" ||
-      claims.event_name!=="schedule" && claims.event_name!=="workflow_dispatch" ||
+      claims.event_name!=="schedule" && claims.event_name!=="workflow_dispatch" && claims.event_name!=="push" ||
       !Number.isFinite(Number(claims.exp)) || Number(claims.exp)<=now ||
       Number(claims.iat)>now+60 || Number(claims.nbf||0)>now+60) return false;
     if(!githubOidcJwksCache || githubOidcJwksExpiresAt<now) {
