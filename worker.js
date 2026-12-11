@@ -165,7 +165,13 @@ async function consumeAuthRateLimit(env, key, limit, windowSeconds) {
 }
 
 function requestClientIp(request) {
-  return String(request.headers.get("CF-Connecting-IP") || "unknown").trim().slice(0, 80);
+  const cloudflareIp = String(request.headers.get("CF-Connecting-IP") || "").trim();
+  if (cloudflareIp) return cloudflareIp.slice(0, 80);
+  const realIp = String(request.headers.get("X-Real-IP") || "").trim();
+  if (realIp) return realIp.slice(0, 80);
+  const forwarded = String(request.headers.get("X-Forwarded-For") || "");
+  const chain = forwarded.split(",").map(value => value.trim()).filter(Boolean);
+  return (chain[chain.length - 1] || "unknown").slice(0, 80);
 }
 
 async function originRequest(env, method, path, payload) {
