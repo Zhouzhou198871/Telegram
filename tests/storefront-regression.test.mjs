@@ -363,3 +363,34 @@ test("storefront payment orders expire after 120 seconds across the provider and
   assert.match(paymentPage,/securityNotice\.textContent=/);
   assert.match(read("order-detail.js"),/payment_received_after_expiry/);
 });
+
+
+test("third-party payment creation is protected by a per-user idempotency key", () => {
+  assert.ok(worker.includes("ALTER TABLE product_payment_orders ADD COLUMN IF NOT EXISTS idempotency_key TEXT"));
+  assert.ok(worker.includes("idx_product_payment_user_idempotency"));
+  assert.ok(worker.includes("ON CONFLICT(user_id,idempotency_key) DO NOTHING RETURNING order_id"));
+  assert.ok(script.includes('headers:{"Idempotency-Key":paymentIdempotencyKey}'));
+});
+
+test("Alipay product callbacks enforce payment method, amount and the 120-second deadline", () => {
+  const start=worker.indexOf("async function alipayNotify(");
+  const source=worker.slice(start);
+  assert.ok(source.includes('["ALIPAY","ALIPAY_WAP"]'));
+  assert.ok(source.includes("qingtianPaidAtUnix(p.gmt_payment||p.notify_time,now)"));
+  assert.ok(source.includes("payment_received_after_expiry"));
+  assert.ok(source.includes('Number(productOrder.amount_cny).toFixed(2)!==amount'));
+});
+
+test("my orders combines balance purchases and third-party product payment orders", () => {
+  assert.ok(worker.includes("FROM web_purchases WHERE user_id=?)+(SELECT COUNT(*) FROM product_payment_orders WHERE user_id=?)"));
+  assert.ok(worker.includes("UNION ALL SELECT p.order_id,p.product_id,CAST(p.amount_cny AS REAL)"));
+  assert.ok(read("orders.js").includes('o.payment_method==="账户余额"?'));
+  assert.ok(read("orders.js").includes('o.payment_method||"账户余额"'));
+});
+
+test("SSR product prices use the same live USDT/CNY conversion as checkout", () => {
+  const source=read("api/index.js");
+  assert.ok(source.includes("https://pay-api.lynli.me/api/v1/rate"));
+  assert.ok(source.includes("Number(row.price_usdt)*cnyPerUsdt*RETAIL_PRICE_MULTIPLIER"));
+  assert.ok(source.includes("purchasable:Boolean(row.purchasable)&&priceReady"));
+});
