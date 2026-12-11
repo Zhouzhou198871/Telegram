@@ -741,16 +741,16 @@ export default async function handler(req, res) {
     if ((url.pathname === "/api/cron/catalog-sync" || (url.pathname === "/api" && url.searchParams.get("path") === "cron/catalog-sync")) && ["GET","POST"].includes(method)) {
       const authorization=String(headers.get("authorization")||"");
       const configured=Buffer.from(String(process.env.CRON_SECRET||""));
-      const supplied=Buffer.from(authorization.replace(/^Bearer\\s+/i,""));
+      const supplied=Buffer.from(authorization.replace(/^Bearer\s+/i,""));
       const validVercelCron=method==="GET" && configured.length>0 && configured.length===supplied.length && timingSafeEqual(configured,supplied);
-      const validGitHubActions=method==="POST" && await verifyGitHubActionsToken(authorization.replace(/^Bearer\\s+/i,""));
+      const validGitHubActions=method==="POST" && await verifyGitHubActionsToken(authorization.replace(/^Bearer\s+/i,""));
       if(!validVercelCron && !validGitHubActions) return jsonResponse(res,401,{ok:false,error:"unauthorized"});
       try {
         const internalUrl=new URL("/api/internal/catalog_sync",url.origin);
         const body=Buffer.alloc(0);
         const ts=String(Math.floor(Date.now()/1000));
         const nonce=crypto.randomUUID();
-        const signed=ts+"\\n"+nonce+"\\nPOST\\n"+internalUrl.pathname+"\\n";
+        const signed=ts+"\n"+nonce+"\nPOST\n"+internalUrl.pathname+"\n";
         const signature=createHmac("sha256",process.env.INTERNAL_API_SECRET||"").update(signed).digest("hex");
         const internalHeaders=new Headers({"X-Worker-Timestamp":ts,"X-Worker-Nonce":nonce,"X-Worker-Signature":signature});
         const result=await handleInternal("POST",internalUrl,internalHeaders,body,getSql());
