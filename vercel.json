@@ -29,10 +29,6 @@
     {
       "path": "/api/cron/catalog-sync",
       "schedule": "0 3 * * *"
-    },
-    {
-      "path": "/api/cron/product-payments",
-      "schedule": "* * * * *"
     }
   ]
 }
