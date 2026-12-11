@@ -781,7 +781,7 @@ async function userOrders(request, env) {
     order_id: String(row.order_id),
     product_id: String(row.product_id || ""),
     product_name: String(row.product_name || row.product_id || "数字商品"),
-    amount_cny: (Number(row.amount_units || 0) / 10000 * INTERNAL_CNY_PER_USDT).toFixed(2),
+    amount_cny: (Number(row.amount_units || 0) / 10000 * Number(row.exchange_rate_cny || INTERNAL_CNY_PER_USDT)).toFixed(2),
     currency: "CNY",
     status: String(row.status || "pending"),
     error_code: row.error_code || null,
