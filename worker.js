@@ -845,24 +845,87 @@ async function buyStatus(request, env, orderId) {
 
 function hexBytes(bytes) { return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join(""); }
 
+async function ensurePasswordChangeSchema(env) {
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS password_change_codes (user_id TEXT PRIMARY KEY,email TEXT NOT NULL,code_hash TEXT NOT NULL,expires_at INTEGER NOT NULL,sent_at INTEGER NOT NULL,attempts INTEGER NOT NULL DEFAULT 0)").run();
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS password_change_limits (ip_hash TEXT PRIMARY KEY,window_started_at INTEGER NOT NULL,sent_count INTEGER NOT NULL DEFAULT 0,last_sent_at INTEGER NOT NULL)").run();
+}
+
+async function sendPasswordChangeCode(request, env) {
+  let claims;
+  try { claims = await verifyToken(request, env); }
+  catch (e) { return reply(request, env, { ok:false, error:e.message }, 401); }
+  if (!env.CODE_PEPPER) return reply(request, env, { ok:false, error:"auth_not_configured" }, 503);
+  let body;
+  try { body = await request.json(); } catch { return reply(request, env, { ok:false, error:"invalid_json" }, 400); }
+  const current = typeof body.current_password === "string" ? body.current_password : "";
+  if (!current) return reply(request, env, { ok:false, error:"invalid_current_password" }, 400);
+  const user = await env.DB.prepare("SELECT id,email,password_hash FROM users WHERE id=?").bind(claims.sub).first();
+  if (!user || !user.email || !user.password_hash || !await verifyPassword(current, user.password_hash)) {
+    return reply(request, env, { ok:false, error:"invalid_current_password" }, 401);
+  }
+  await ensurePasswordChangeSchema(env);
+  const now = Math.floor(Date.now()/1000);
+  const ip = String(request.headers.get("CF-Connecting-IP") || String(request.headers.get("X-Forwarded-For") || "").split(",")[0] || "unknown").trim().slice(0,80);
+  const ipHash = b64url(await sha256(env.CODE_PEPPER + "|password-change-ip|" + ip));
+  await env.DB.prepare("INSERT INTO password_change_limits(ip_hash,window_started_at,sent_count,last_sent_at) VALUES(?,?,1,?) ON CONFLICT(ip_hash) DO UPDATE SET window_started_at=CASE WHEN ?-window_started_at>=600 THEN ? ELSE window_started_at END,sent_count=CASE WHEN ?-window_started_at>=600 THEN 1 ELSE sent_count+1 END,last_sent_at=excluded.last_sent_at")
+    .bind(ipHash,now,now,now,now,now).run();
+  const limit = await env.DB.prepare("SELECT sent_count FROM password_change_limits WHERE ip_hash=?").bind(ipHash).first();
+  if (Number(limit?.sent_count || 0) > 5) return reply(request, env, { ok:false, error:"too_many_requests", retry_after:600 }, 429);
+  const previous = await env.DB.prepare("SELECT sent_at FROM password_change_codes WHERE user_id=?").bind(user.id).first();
+  if (previous && now - Number(previous.sent_at || 0) < 60) {
+    return reply(request, env, { ok:false, error:"too_many_requests", retry_after:60 - (now - Number(previous.sent_at || 0)) }, 429);
+  }
+  const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6,"0");
+  const digest = b64url(await sha256(env.CODE_PEPPER + "|password-change|" + user.id + "|" + user.email.toLowerCase() + "|" + code));
+  await env.DB.prepare("INSERT INTO password_change_codes(user_id,email,code_hash,expires_at,sent_at,attempts) VALUES(?,?,?,?,?,0) ON CONFLICT(user_id) DO UPDATE SET email=excluded.email,code_hash=excluded.code_hash,expires_at=excluded.expires_at,sent_at=excluded.sent_at,attempts=0")
+    .bind(user.id,user.email.toLowerCase(),digest,now+300,now).run();
+  try {
+    await originRequest(env,"POST","/api/internal/send_email",{email:user.email,code,purpose:"password_change"});
+  } catch {
+    await env.DB.prepare("DELETE FROM password_change_codes WHERE user_id=?").bind(user.id).run();
+    return reply(request, env, { ok:false, error:"email_delivery_failed" }, 502);
+  }
+  const at = user.email.lastIndexOf("@");
+  const maskedEmail = at > 1 ? user.email.slice(0,1) + "***" + user.email.slice(at) : user.email;
+  return reply(request, env, { ok:true, message:"password_change_code_sent", masked_email:maskedEmail, expires_in:300, retry_after:60 });
+}
+
 async function changeUserPassword(request, env) {
   let claims;
   try { claims = await verifyToken(request, env); }
-  catch (e) { return reply(request, env, { ok: false, error: e.message }, 401); }
+  catch (e) { return reply(request, env, { ok:false, error:e.message }, 401); }
   let body;
-  try { body = await request.json(); } catch { return reply(request, env, { ok: false, error: "invalid_json" }, 400); }
+  try { body = await request.json(); } catch { return reply(request, env, { ok:false, error:"invalid_json" }, 400); }
   const current = typeof body.current_password === "string" ? body.current_password : "";
   const next = typeof body.new_password === "string" ? body.new_password : "";
-  if (!validPassword(next)) return reply(request, env, { ok: false, error: "weak_password" }, 400);
-  if (current === next) return reply(request, env, { ok: false, error: "password_unchanged" }, 400);
-  const user = await env.DB.prepare("SELECT password_hash FROM users WHERE id=?").bind(claims.sub).first();
-  if (!user || !user.password_hash || !await verifyPassword(current, user.password_hash)) {
-    return reply(request, env, { ok: false, error: "invalid_current_password" }, 401);
+  const code = String(body.code || "").trim();
+  if (!validPassword(next)) return reply(request, env, { ok:false, error:"weak_password" }, 400);
+  if (current === next) return reply(request, env, { ok:false, error:"password_unchanged" }, 400);
+  if (!/^\\d{6}$/.test(code)) return reply(request, env, { ok:false, error:"password_code_required" }, 400);
+  const user = await env.DB.prepare("SELECT id,email,password_hash FROM users WHERE id=?").bind(claims.sub).first();
+  if (!user || !user.password_hash || !await verifyPassword(current,user.password_hash)) {
+    return reply(request, env, { ok:false, error:"invalid_current_password" }, 401);
   }
-  const hash = await hashPassword(next), now = Math.floor(Date.now()/1000);
+  await ensurePasswordChangeSchema(env);
+  const record = await env.DB.prepare("SELECT * FROM password_change_codes WHERE user_id=?").bind(user.id).first();
+  const now = Math.floor(Date.now()/1000);
+  if (!record || Number(record.expires_at || 0) < now) {
+    await env.DB.prepare("DELETE FROM password_change_codes WHERE user_id=?").bind(user.id).run();
+    return reply(request, env, { ok:false, error:"password_code_expired" }, 401);
+  }
+  if (Number(record.attempts || 0) >= 5) return reply(request, env, { ok:false, error:"too_many_attempts" }, 429);
+  const digest = b64url(await sha256((env.CODE_PEPPER || "") + "|password-change|" + user.id + "|" + String(user.email || "").toLowerCase() + "|" + code));
+  if (digest !== record.code_hash) {
+    await env.DB.prepare("UPDATE password_change_codes SET attempts=attempts+1 WHERE user_id=?").bind(user.id).run();
+    return reply(request, env, { ok:false, error:"invalid_password_code" }, 401);
+  }
+  const consumed = await env.DB.prepare("DELETE FROM password_change_codes WHERE user_id=? AND code_hash=? AND expires_at>=? AND attempts<5 RETURNING user_id")
+    .bind(user.id,digest,now).first();
+  if (!consumed) return reply(request, env, { ok:false, error:"password_code_expired" }, 409);
+  const hash = await hashPassword(next);
   await env.DB.prepare("UPDATE users SET password_hash=?,token_version=COALESCE(token_version,0)+1,updated_at=? WHERE id=?")
-    .bind(hash, now, claims.sub).run();
-  return reply(request, env, { ok: true, message: "password_changed", relogin_required: true });
+    .bind(hash,now,user.id).run();
+  return reply(request, env, { ok:true, message:"password_changed", relogin_required:true });
 }
 
 async function ensureQingtianPayRechargeSchema(env) {
@@ -1739,6 +1802,7 @@ export default {
       if (url.pathname === "/api/auth/login" && request.method === "POST") return await login(request, env);
       if (url.pathname === "/api/user/info" && request.method === "GET") return await userInfo(request, env);
       if (url.pathname === "/api/user/profile" && request.method === "POST") return await updateUserProfile(request, env);
+      if (url.pathname === "/api/user/change-password/send-code" && request.method === "POST") return await sendPasswordChangeCode(request, env);
       if (url.pathname === "/api/user/change-password" && request.method === "POST") return await changeUserPassword(request, env);
       if (url.pathname === "/api/alipay/notify" && request.method === "POST") return await alipayNotify(request, env);
       if (url.pathname === "/api/cron/product-payments" && request.method === "GET") return await reconcileProductPaymentsCron(request,env);
