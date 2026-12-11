@@ -540,11 +540,21 @@ async function renderStorefront(res) {
     const rows=await db.unsafe("WITH catalog_state AS (SELECT MAX(updated_at) AS latest FROM shop_catalog WHERE is_local_inventory=false) SELECT product_id,name,category_name,price_cny,price_usdt,stock,is_on_sale,is_local_inventory,purchasable,updated_at,source->>'Icon' AS icon,source->>'IsHot' AS is_hot,source->>'IsRecommend' AS is_recommend,COALESCE(source->>'ImageUrl',source->>'ImageURL',source->>'Image',source->>'image_url','') AS image_url,COALESCE(source->>'Description',source->>'DescriptionZh',source->>'Desc',source->>'Summary',source->>'Content',source->>'description','') AS description,catalog_state.latest AS catalog_latest FROM shop_catalog CROSS JOIN catalog_state WHERE is_on_sale=true");
     const latest=Number(rows[0]?.catalog_latest||0);
     const fresh=latest>0 && Math.floor(Date.now()/1000)-latest<=2400;
+    let cnyPerUsdt=0;
+    try {
+      const rateResponse=await fetch("https://pay-api.lynli.me/api/v1/rate",{headers:{Accept:"application/json"},signal:AbortSignal.timeout(8000)});
+      const rateData=await rateResponse.json().catch(()=>({}));
+      const rate=Number(rateData.usdt_cny||rateData.rate||0);
+      if(rateResponse.ok&&Number.isFinite(rate)&&rate>0)cnyPerUsdt=rate;
+    } catch {}
     rows.sort((a,b)=>storefrontPopularityScore(b.name,b.icon,{IsHot:b.is_hot,IsRecommend:b.is_recommend})-storefrontPopularityScore(a.name,a.icon,{IsHot:a.is_hot,IsRecommend:a.is_recommend}) || Number(b.updated_at||0)-Number(a.updated_at||0) || String(a.name||"").localeCompare(String(b.name||"")));
     const products=rows.map(row=>{
+      const local=Boolean(row.is_local_inventory);
+      const retail=local?Number(row.price_cny)*RETAIL_PRICE_MULTIPLIER:(cnyPerUsdt>0?Number(row.price_usdt)*cnyPerUsdt*RETAIL_PRICE_MULTIPLIER:NaN);
+      const priceReady=Number.isFinite(retail)&&retail>0;
       return {product_id:String(row.product_id),name:String(row.name||""),category:String(row.category_name||"其他商品"),
-        price_cny:Number(row.price_cny)*RETAIL_PRICE_MULTIPLIER,price_verified:Boolean(row.is_local_inventory)||fresh,stock:Number(row.stock||0),
-        purchasable:Boolean(row.purchasable)&&(Boolean(row.is_local_inventory)||fresh),icon:String(row.icon||""),
+        price_cny:priceReady?retail:null,price_verified:priceReady&&(local||fresh),stock:Number(row.stock||0),
+        purchasable:Boolean(row.purchasable)&&priceReady&&(local||fresh),icon:String(row.icon||""),
         image_url:String(row.image_url||""),
         icon_url:storefrontIconUrl(row.icon,row.name),
         description:String(row.description||"")};
