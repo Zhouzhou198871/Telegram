@@ -106,6 +106,7 @@ function validPassword(password){return typeof password==="string"&&password.len
 
 
 async function signToken(payload, secret) {
+  if (!secret) throw new Error("auth_not_configured");
   const header = b64url(new TextEncoder().encode(JSON.stringify({ alg: "HS256", typ: "JWT" })));
   const body = b64url(new TextEncoder().encode(JSON.stringify(payload)));
   const input = header + "." + body;
@@ -309,6 +310,8 @@ async function login(request, env) {
  let body;try{body=await request.json()}catch{return reply(request,env,{ok:false,error:"invalid_json"},400)}
  const email=String(body.email||"").trim().toLowerCase(),code=String(body.code||"").trim(),password=typeof body.password==="string"?body.password:"";
  if(!validEmail(email))return reply(request,env,{ok:false,error:"invalid_credentials"},400);
+ if(!env.JWT_SECRET)return reply(request,env,{ok:false,error:"auth_not_configured"},503);
+ if(code&&!env.CODE_PEPPER)return reply(request,env,{ok:false,error:"auth_not_configured"},503);
  const ipLimit=await consumeAuthRateLimit(env,"login-ip:"+requestClientIp(request),60,900);
  const emailLimit=await consumeAuthRateLimit(env,"login-email:"+email,12,900);
  if(!ipLimit.allowed||!emailLimit.allowed)return reply(request,env,{ok:false,error:"too_many_attempts",retry_after:Math.max(ipLimit.allowed?0:ipLimit.retry_after,emailLimit.allowed?0:emailLimit.retry_after)},429);
@@ -335,7 +338,7 @@ async function login(request, env) {
  const legacyOk=!currentOk&&!!user.password_hash_legacy&&await verifyPassword(password,user.password_hash_legacy);
  if(!currentOk&&!legacyOk)return reply(request,env,{ok:false,error:"invalid_credentials"},401);
  const now=Math.floor(Date.now()/1000);
- if(legacyOk||(user.password_hash||"").startsWith("pbkdf2$")){
+ if(legacyOk||/^[a-f0-9]{64}$/i.test(user.password_hash||"")||(user.password_hash||"").startsWith("pbkdf2$")){
   const upgraded=await hashPassword(password);
   await env.DB.prepare("UPDATE users SET password_hash=?,password_hash_legacy=NULL,updated_at=? WHERE id=?").bind(upgraded,now,user.id).run();
  }
@@ -344,10 +347,11 @@ async function login(request, env) {
  return reply(request,env,{ok:true,token,user:{id:user.id,email,balance:user.balance||"0.0000",balance_units:user.balance_units||0}});
 }
 async function forgotPassword(request,env){
+ if(!env.CODE_PEPPER)return reply(request,env,{ok:false,error:"auth_not_configured"},503);
  let body;try{body=await request.json()}catch{return reply(request,env,{ok:false,error:"invalid_json"},400)}
  const email=String(body.email||"").trim().toLowerCase();if(!validEmail(email))return reply(request,env,{ok:false,error:"invalid_email"},400);
  const now=Math.floor(Date.now()/1000),generic={ok:true,message:"如果该邮箱已注册，验证码将发送至邮箱，请注意查收。"};
- const ip=request.headers.get("CF-Connecting-IP")||"unknown",ipHash=b64url(await sha256((env.CODE_PEPPER||"")+"|reset-ip|"+ip));
+ const ip=requestClientIp(request),ipHash=b64url(await sha256(env.CODE_PEPPER+"|reset-ip|"+ip));
  await env.DB.prepare("INSERT INTO password_reset_limits(ip_hash,window_started_at,sent_count,last_sent_at) VALUES(?,?,1,?) ON CONFLICT(ip_hash) DO UPDATE SET window_started_at=CASE WHEN ?-window_started_at>=600 THEN ? ELSE window_started_at END,sent_count=CASE WHEN ?-window_started_at>=600 THEN 1 ELSE sent_count+1 END,last_sent_at=excluded.last_sent_at").bind(ipHash,now,now,now,now,now).run();
  const limit=await env.DB.prepare("SELECT sent_count FROM password_reset_limits WHERE ip_hash=?").bind(ipHash).first();if(Number(limit?.sent_count||0)>5)return reply(request,env,generic);
  const user=await env.DB.prepare("SELECT id FROM users WHERE email=?").bind(email).first();if(!user)return reply(request,env,generic);
@@ -358,6 +362,7 @@ async function forgotPassword(request,env){
  return reply(request,env,generic);
 }
 async function resetPassword(request,env){
+ if(!env.CODE_PEPPER)return reply(request,env,{ok:false,error:"auth_not_configured"},503);
  let body;try{body=await request.json()}catch{return reply(request,env,{ok:false,error:"invalid_json"},400)}
  const email=String(body.email||"").trim().toLowerCase(),code=String(body.code||"").trim(),password=typeof body.password==="string"?body.password:"";
  if(!validEmail(email)||!/^\d{6}$/.test(code))return reply(request,env,{ok:false,error:"invalid_reset_request"},400);
@@ -925,7 +930,7 @@ async function sendPasswordChangeCode(request, env) {
   }
   await ensurePasswordChangeSchema(env);
   const now = Math.floor(Date.now()/1000);
-  const ip = String(request.headers.get("CF-Connecting-IP") || String(request.headers.get("X-Forwarded-For") || "").split(",")[0] || "unknown").trim().slice(0,80);
+  const ip = requestClientIp(request);
   const ipHash = b64url(await sha256(env.CODE_PEPPER + "|password-change-ip|" + ip));
   await env.DB.prepare("INSERT INTO password_change_limits(ip_hash,window_started_at,sent_count,last_sent_at) VALUES(?,?,1,?) ON CONFLICT(ip_hash) DO UPDATE SET window_started_at=CASE WHEN ?-window_started_at>=600 THEN ? ELSE window_started_at END,sent_count=CASE WHEN ?-window_started_at>=600 THEN 1 ELSE sent_count+1 END,last_sent_at=excluded.last_sent_at")
     .bind(ipHash,now,now,now,now,now).run();
