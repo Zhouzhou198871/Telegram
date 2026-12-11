@@ -6,7 +6,7 @@
   const date = value => new Date(Number(value) * 1000).toLocaleString("zh-CN", { hour12: false });
   const bonusFor = value => {
     const cents = Math.round(Number(value) * 100);
-    return Number.isSafeInteger(cents) && cents > 0 ? Math.floor(cents / 1000) * 0.5 : 0;
+    return Number.isSafeInteger(cents) && cents > 0 ? Math.round(cents * 0.05) / 100 : 0;
   };
   let method = "ALIPAY";
   let activeOrderId = "";
@@ -41,10 +41,10 @@
   function updateBonusPreview() {
     const amount = Number($("amount").value || 0);
     const bonus = bonusFor(amount);
-    const valid = Number.isFinite(amount) && amount > 0;
+    const valid = Number.isFinite(amount) && amount >= 10;
     $("bonusPreview").textContent = valid
-      ? "本次预计赠送 " + money(bonus) + "，预计到账 " + money(amount + bonus) + "（每满 ¥10 赠送 ¥0.50）"
-      : "请输入充值金额，系统将自动计算赠送金额。";
+      ? "本次预计赠送 " + money(bonus) + "，预计到账 " + money(amount + bonus) + "（按充值金额的 5% 赠送）"
+      : "最低充值 ¥10，按充值金额的 5% 赠送。例如充值 ¥10 赠 ¥0.50，充值 ¥100 赠 ¥5.00。";
   }
 
   async function load() {
@@ -128,8 +128,8 @@
 
   $("create").addEventListener("click", async () => {
     const amount = String($("amount").value || "").trim();
-    if (!/^\d{1,12}(?:\.\d{1,2})?$/.test(amount) || !Number.isFinite(Number(amount)) || Number(amount) <= 0 || !Number.isSafeInteger(Math.round(Number(amount) * 100))) {
-      msg("请输入大于 ¥0 的有效金额，最多保留两位小数。", "error");
+    if (!/^\d{1,12}(?:\.\d{1,2})?$/.test(amount) || !Number.isFinite(Number(amount)) || Number(amount) < 10 || !Number.isSafeInteger(Math.round(Number(amount) * 100))) {
+      msg("最低充值金额为 ¥10.00，请输入有效金额，最多保留两位小数。", "error");
       return;
     }
     const button = $("create");
@@ -177,7 +177,7 @@
       await load();
     } catch (error) {
       const messages = {
-        invalid_amount: "充值金额无效，请检查金额。",
+        invalid_amount: "充值金额无效，请检查金额。",\n        amount_below_minimum: "最低充值金额为 ¥10.00。",
         alipay_not_configured: "支付宝接口密钥未加载，请检查生产环境配置。",
         qingtianpay_api_key_rejected: "支付中心拒绝了商城 API Key，当前密钥未通过鉴权。",
         qingtianpay_request_invalid: "支付中心拒绝了订单参数，请检查接口字段。",
