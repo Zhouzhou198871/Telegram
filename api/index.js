@@ -562,7 +562,7 @@ async function renderStorefront(res) {
     const productGrid='<div class="product-grid" id="productGrid" aria-live="polite"></div>';
     html=html.replace(productGrid,'<div class="product-grid" id="productGrid" aria-live="polite">'+(cards||'<div class="empty-card">暂无上架商品</div>')+'</div>');
     const scriptTag=/<script src="\.\/script\.js\?v=[^"]+" defer><\/script>/;
-    html=html.replace(scriptTag,'<script src="./script.js?v=supplier-detail-20261211-v12" defer></script>');
+    html=html.replace(scriptTag,'<script src="./script.js?v=supplier-detail-20261211-v14" defer></script>');
     res.statusCode=200;res.setHeader("Content-Type","text/html; charset=utf-8");
     res.setHeader("Cache-Control","public, s-maxage=300, stale-while-revalidate=600, stale-if-error=86400");
     res.setHeader("X-Storefront-Render","database-snapshot");res.end(html);
