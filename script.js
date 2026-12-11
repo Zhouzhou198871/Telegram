@@ -708,6 +708,8 @@ function openProductDetailModal(item) {
   if (item.is_recommend === true) tagValues.push("精选推荐");
   addInfoRow("商品标签", tagValues.length ? tagValues.join(" · ") : "普通商品");
   addInfoRow("库存状态", item.purchasable === true ? "有货，可下单" : "暂不可购买");
+  addInfoRow("库存数量", Number(item.stock || 0).toLocaleString("zh-CN"));
+  addInfoRow("单次购买限制", "正在读取上游限制…");
 
   const descriptionTitle = safeText("h3", "product-detail-modal-description-title", "商品描述");
   const description = document.createElement("div");
@@ -781,6 +783,12 @@ function openProductDetailModal(item) {
     if (values[0]) values[0].textContent = cleanProductTitle(detail.name || item.name);
     if (values[1]) values[1].textContent = String(detail.category || item.category || "数字商品");
     if (values[3]) values[3].textContent = detail.purchasable ? "有货，可下单" : "暂不可购买";
+    if (values[4]) values[4].textContent = Number(detail.stock || 0).toLocaleString("zh-CN");
+    if (values[5]) {
+      const min = Number(detail.min_buy || 0);
+      const max = Number(detail.max_buy || 0);
+      values[5].textContent = min || max ? (min || 1) + " – " + (max || "不限") + " 件" : "以实际下单页面为准";
+    }
     item.description_html = String(detail.description_html || "");
     item.purchasable = detail.purchasable === true;
     item.price_verified = detail.price_verified === true;
