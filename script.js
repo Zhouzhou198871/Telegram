@@ -300,7 +300,7 @@ async function loadUser() {
   const triggerName = $("accountTriggerName"); if (triggerName) triggerName.textContent = nickname || "晴天";
   setAvatar("avatarImage","avatarInitial",user.avatar_url,initial);
   setAvatar("avatarImageLarge","avatarInitialLarge",user.avatar_url,initial);
-  $("balance").textContent = "¥" + Number(user.balance_cny ?? (Number(user.balance || 0) * 4)).toFixed(2);
+  $("balance").textContent = "¥" + Number(user.balance_cny ?? (Number(user.balance || 0) * Number(user.internal_cny_per_usdt || 0))).toFixed(2);
 }
 
 let allProducts = [];
