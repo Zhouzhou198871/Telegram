@@ -930,7 +930,12 @@ async function changeUserPassword(request, env) {
 }
 
 async function ensureQingtianPayRechargeSchema(env) {
-  await env.DB.prepare("CREATE TABLE IF NOT EXISTS qingtianpay_recharge_links (order_id TEXT PRIMARY KEY, qingtianpay_order_no TEXT NOT NULL UNIQUE, checkout_url TEXT NOT NULL, qr_image_url TEXT, created_at BIGINT NOT NULL)").run();
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS qingtianpay_recharge_links (order_id TEXT PRIMARY KEY, qingtianpay_order_no TEXT NOT NULL UNIQUE, checkout_url TEXT NOT NULL DEFAULT '', qr_image_url TEXT, created_at BIGINT NOT NULL)").run();
+  await env.DB.prepare("ALTER TABLE qingtianpay_recharge_links ADD COLUMN IF NOT EXISTS payment_method TEXT NOT NULL DEFAULT 'ALIPAY'").run();
+  await env.DB.prepare("ALTER TABLE qingtianpay_recharge_links ADD COLUMN IF NOT EXISTS qr_content TEXT").run();
+  await env.DB.prepare("ALTER TABLE qingtianpay_recharge_links ADD COLUMN IF NOT EXISTS payment_amount_usdt TEXT").run();
+  await env.DB.prepare("ALTER TABLE qingtianpay_recharge_links ADD COLUMN IF NOT EXISTS payment_rate TEXT").run();
+  await env.DB.prepare("ALTER TABLE qingtianpay_recharge_links ADD COLUMN IF NOT EXISTS payment_address TEXT").run();
 }
 async function qingtianPayApi(env, path, options = {}) {
   const apiKey = String(env.QINGTIANPAY_API_KEY || "").trim();
@@ -980,19 +985,58 @@ async function alipayVerify(env, params) {
   return crypto.subtle.verify("RSASSA-PKCS1-v1_5",key,
     Uint8Array.from(atob(params.sign),c=>c.charCodeAt(0)),new TextEncoder().encode(alipayCanonical(params)));
 }
-async function createAlipayCheckout(env, orderNo, amount, subject, buyerRef) {
+async function qingtianPayRate(env) {
+  const response=await fetch("https://pay-api.lynli.me/api/v1/rate",{headers:{Accept:"application/json"},signal:AbortSignal.timeout(8000)});
+  const data=await response.json().catch(()=>({}));
+  const rate=Number(data.usdt_cny||data.rate||0);
+  if(!response.ok||!Number.isFinite(rate)||rate<=0) throw new Error("qingtianpay_rate_unavailable");
+  return rate;
+}
+function qingtianUsdtAmount(cnyAmount,rate) {
+  const cents=BigInt(Math.round(Number(cnyAmount)*100));
+  const raw=String(rate),parts=raw.split("."),fraction=parts[1]||"";
+  if(!/^[0-9]+$/.test(parts[0]||"")||!/^[0-9]*$/.test(fraction)) throw new Error("qingtianpay_rate_invalid");
+  const denominator=BigInt((parts[0]||"0")+fraction),scale=10n**BigInt(fraction.length);
+  if(denominator<=0n) throw new Error("qingtianpay_rate_invalid");
+  const numerator=cents*scale,whole=numerator/denominator,remainder=numerator%denominator;
+  const rounded=whole+(remainder*2n>denominator||(remainder*2n===denominator&&whole%2n===1n)?1n:0n);
+  return (rounded/100n).toString()+"."+String(rounded%100n).padStart(2,"0");
+}
+async function createQingtianPayOrder(env, orderNo, amount, subject, buyerRef, paymentMethod="ALIPAY") {
+  const amountNumber=Number(amount);
+  if(!Number.isFinite(amountNumber)||amountNumber<1||amountNumber>1000) throw new Error("qingtianpay_amount_out_of_range");
+  const method=paymentMethod==="USDT_TRC20"?"usdt":paymentMethod==="ALIPAY_WAP"?"alipay_wap":"alipay_qr";
+  let paymentRate=method==="usdt"?String(await qingtianPayRate(env)):"";
   const remote=await qingtianPayApi(env,"/api/v1/payments",{
     method:"POST",
-    body:JSON.stringify({external_order_no:orderNo,amount,subject,payment_method:"alipay_jsapi",buyer_ref:buyerRef||""})
+    body:JSON.stringify({external_order_no:orderNo,amount,currency:"CNY",subject,payment_method:method,buyer_ref:String(buyerRef||""),metadata:{source:"qingtian-storefront"}})
   });
-  const order=remote.order||remote.data?.order||remote;
-  if(!order.order_no||!order.checkout_url) throw new Error("alipay_checkout_response_invalid");
-  return {order_no:String(order.order_no),checkout_url:String(order.checkout_url),qr_image_url:order.qr_image_url?String(order.qr_image_url):null};
+  const order=remote.order||remote.data?.order||remote.data||remote;
+  const paymentOrderNo=String(order.order_no||"").trim();
+  if(!paymentOrderNo) throw new Error("qingtianpay_order_response_invalid");
+  const checkoutUrl=String(order.pay_url||order.checkout_url||"").trim();
+  const qrContent=String(order.qr_content||"").trim();
+  const qrImageUrl=String(order.qr_image_url||order.qr||order.qr_url||"").trim() ||
+    (qrContent&&method!=="alipay_wap"?"https://pay-api.lynli.me/qr/"+encodeURIComponent(paymentOrderNo)+".png":"");
+  if(method==="alipay_wap"&&!checkoutUrl) throw new Error("qingtianpay_checkout_url_missing");
+  if(method!=="alipay_wap"&&!qrImageUrl) throw new Error("qingtianpay_qr_missing");
+  let paymentAmountUsdt=String(order.payment_amount_usdt||order.amount_usdt||order.usdt_amount||"").trim();
+  paymentRate=String(order.payment_rate||order.rate||paymentRate).trim();
+  const paymentAddress=String(order.payment_address||order.usdt_address||order.address||"").trim();
+  if(method==="usdt"&&!paymentAmountUsdt) paymentAmountUsdt=qingtianUsdtAmount(amount,Number(paymentRate));
+  return {order_no:paymentOrderNo,checkout_url:checkoutUrl||null,qr_image_url:qrImageUrl||null,qr_content:qrContent||null,payment_method:paymentMethod,payment_amount_usdt:paymentAmountUsdt||null,payment_rate:paymentRate||null,payment_address:paymentAddress||null};
 }
+
 async function ensureProductPaymentSchema(env) {
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS product_payment_orders (order_id TEXT PRIMARY KEY,user_id TEXT NOT NULL,product_id TEXT NOT NULL,supplier_product_id TEXT NOT NULL,amount_cny TEXT NOT NULL,expected_price_cny TEXT NOT NULL,expected_price_usdt TEXT NOT NULL,qingtianpay_order_no TEXT UNIQUE,checkout_url TEXT,qr_image_url TEXT,status TEXT NOT NULL,trade_no TEXT,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL,paid_at INTEGER,error_code TEXT)").run();
+  await env.DB.prepare("ALTER TABLE product_payment_orders ADD COLUMN IF NOT EXISTS payment_method TEXT NOT NULL DEFAULT 'ALIPAY'").run();
+  await env.DB.prepare("ALTER TABLE product_payment_orders ADD COLUMN IF NOT EXISTS qr_content TEXT").run();
+  await env.DB.prepare("ALTER TABLE product_payment_orders ADD COLUMN IF NOT EXISTS payment_amount_usdt TEXT").run();
+  await env.DB.prepare("ALTER TABLE product_payment_orders ADD COLUMN IF NOT EXISTS payment_rate TEXT").run();
+  await env.DB.prepare("ALTER TABLE product_payment_orders ADD COLUMN IF NOT EXISTS payment_address TEXT").run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_product_payment_user_created ON product_payment_orders(user_id,created_at DESC)").run();
 }
+
 async function deliverPaidProductOrder(env, orderId) {
   const order = await env.DB.prepare("SELECT * FROM product_payment_orders WHERE order_id=?").bind(orderId).first();
   if (!order || !["paid","pending_delivery","processing"].includes(String(order.status))) return order;
@@ -1024,14 +1068,20 @@ async function reconcileProductPayment(env, order) {
   try {
     const remote=await qingtianPayApi(env,"/api/v1/orders/"+encodeURIComponent(String(order.qingtianpay_order_no)));
     const payment=remote.order||remote.data?.order||remote.data||remote;
-    if(String(payment.status||"").toLowerCase()==="paid") {
+    const status=String(payment.status||"").toLowerCase(),now=Math.floor(Date.now()/1000);
+    if(status==="paid") {
       await env.DB.prepare("UPDATE product_payment_orders SET status='paid',trade_no=COALESCE(?,trade_no),paid_at=?,updated_at=? WHERE order_id=? AND status='pending'")
-        .bind(payment.trade_no?String(payment.trade_no):null,Math.floor(Date.now()/1000),Math.floor(Date.now()/1000),order.order_id).run();
+        .bind(payment.trade_no?String(payment.trade_no):null,now,now,order.order_id).run();
       return await deliverPaidProductOrder(env,order.order_id);
+    }
+    if(["closed","expired","cancelled"].includes(status)) {
+      await env.DB.prepare("UPDATE product_payment_orders SET status='failed',error_code='payment_order_expired',updated_at=? WHERE order_id=? AND status='pending'").bind(now,order.order_id).run();
+      return await env.DB.prepare("SELECT * FROM product_payment_orders WHERE order_id=?").bind(order.order_id).first();
     }
   } catch {}
   return order;
 }
+
 async function alipayNotify(request,env) {
   const form=await request.formData(), p={};
   for(const [k,v] of form.entries()) p[k]=String(v);
@@ -1066,22 +1116,23 @@ async function alipayNotify(request,env) {
   }
 }
 
-async function reconcileAlipayRecharge(env, row) { return; }
-/* legacy polling implementation removed */
-async function _legacyReconcileAlipayRecharge(env, row) {
-  const link = await env.DB.prepare("SELECT qingtianpay_order_no FROM qingtianpay_recharge_links WHERE order_id=?").bind(row.order_id).first();
-  if (!link?.qingtianpay_order_no) return;
+async function reconcileQingtianPayRecharge(env, row) {
+  const link=await env.DB.prepare("SELECT qingtianpay_order_no FROM qingtianpay_recharge_links WHERE order_id=?").bind(row.order_id).first();
+  if(!link?.qingtianpay_order_no) return row;
   try {
-    const remote = await qingtianPayApi(env, "/api/v1/orders/" + encodeURIComponent(String(link.qingtianpay_order_no)));
-    const order = remote.order || remote.data?.order || remote.data || remote;
-    if (String(order.status || "").toLowerCase() !== "paid") return;
-    const now = Math.floor(Date.now()/1000);
-    await env.DB.prepare("WITH paid AS (UPDATE recharge_orders SET status='paid',paid_at=?,updated_at=? WHERE order_id=? AND status='pending' RETURNING user_id,credit_units) UPDATE users SET balance_units=users.balance_units+paid.credit_units,balance=ROUND((users.balance_units+paid.credit_units)/10000.0,4),updated_at=? FROM paid WHERE users.id=paid.user_id RETURNING users.id")
-      .bind(now, now, row.order_id, now).first();
-  } catch (error) {
-    // Temporary payment-center failures leave the recharge pending for the next poll.
-  }
+    const remote=await qingtianPayApi(env,"/api/v1/orders/"+encodeURIComponent(String(link.qingtianpay_order_no)));
+    const payment=remote.order||remote.data?.order||remote.data||remote;
+    const status=String(payment.status||"").toLowerCase(),now=Math.floor(Date.now()/1000);
+    if(status==="paid") {
+      await env.DB.prepare("WITH paid AS (UPDATE recharge_orders SET status='paid',paid_at=?,updated_at=? WHERE order_id=? AND status='pending' RETURNING user_id,credit_units) UPDATE users SET balance_units=users.balance_units+paid.credit_units,balance=ROUND((users.balance_units+paid.credit_units)/10000.0,4),updated_at=? FROM paid WHERE users.id=paid.user_id RETURNING users.id")
+        .bind(now,now,row.order_id,now).first();
+    } else if(["closed","expired","cancelled"].includes(status)) {
+      await env.DB.prepare("UPDATE recharge_orders SET status='expired',updated_at=? WHERE order_id=? AND status='pending'").bind(now,row.order_id).run();
+    }
+  } catch {}
+  return await env.DB.prepare("SELECT order_id,status FROM recharge_orders WHERE order_id=?").bind(row.order_id).first();
 }
+
 async function reconcileProductDelivery(env, order) {
   if(!order||!["pending_delivery","processing","delivered"].includes(String(order.status))) return order;
   try {
@@ -1116,13 +1167,12 @@ async function reconcileProductPaymentsCron(request,env) {
 }
 async function userProductPayments(request, env, orderId = "") {
   let claims;
-  try { claims=await verifyToken(request,env); }
-  catch(e) { return reply(request,env,{ok:false,error:e.message},401); }
+  try { claims=await verifyToken(request,env); } catch(e) { return reply(request,env,{ok:false,error:e.message},401); }
   await ensureProductPaymentSchema(env);
   if(request.method==="POST") {
-    let body;
-    try { body=await request.json(); } catch { return reply(request,env,{ok:false,error:"invalid_json"},400); }
-    const productId=String(body.product_id||"").trim();
+    let body; try { body=await request.json(); } catch { return reply(request,env,{ok:false,error:"invalid_json"},400); }
+    const productId=String(body.product_id||"").trim(),paymentMethod=String(body.payment_method||"ALIPAY").toUpperCase();
+    if(!["ALIPAY","ALIPAY_WAP","USDT_TRC20"].includes(paymentMethod)) return reply(request,env,{ok:false,error:"invalid_payment_method"},400);
     if(!productId||productId.length>100) return reply(request,env,{ok:false,error:"invalid_product"},400);
     const product=await env.DB.prepare("SELECT product_id,supplier_product_id,name,price_cny,price_usdt,stock,is_on_sale,purchasable,is_local_inventory,updated_at FROM shop_catalog WHERE product_id=?").bind(productId).first();
     if(!product||!product.is_on_sale||Number(product.stock||0)<1||!product.purchasable) return reply(request,env,{ok:false,error:"product_unavailable"},409);
@@ -1130,18 +1180,17 @@ async function userProductPayments(request, env, orderId = "") {
     const supplierCny=Number(product.price_cny),amountCny=(supplierCny*RETAIL_PRICE_MULTIPLIER).toFixed(2);
     if(!Number.isFinite(supplierCny)||supplierCny<=0||Number(amountCny)<=0) return reply(request,env,{ok:false,error:"invalid_product_price"},503);
     const orderId=crypto.randomUUID(),now=Math.floor(Date.now()/1000);
-    await env.DB.prepare("INSERT INTO product_payment_orders(order_id,user_id,product_id,supplier_product_id,amount_cny,expected_price_cny,expected_price_usdt,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'pending',?,?)")
-      .bind(orderId,claims.sub,productId,String(product.supplier_product_id||product.product_id),amountCny,String(product.price_cny),String(product.price_usdt),now,now).run();
+    await env.DB.prepare("INSERT INTO product_payment_orders(order_id,user_id,product_id,supplier_product_id,amount_cny,expected_price_cny,expected_price_usdt,status,created_at,updated_at,payment_method) VALUES(?,?,?,?,?,?,?,'pending',?,?,?)")
+      .bind(orderId,claims.sub,productId,String(product.supplier_product_id||product.product_id),amountCny,String(product.price_cny),String(product.price_usdt),now,now,paymentMethod).run();
     try {
-      const checkout=await createAlipayCheckout(env,orderId,amountCny,"晴天号铺商品："+String(product.name||"数字商品"),claims.sub);
-      await env.DB.prepare("UPDATE product_payment_orders SET qingtianpay_order_no=?,checkout_url=?,qr_image_url=?,updated_at=? WHERE order_id=?")
-        .bind(checkout.order_no,checkout.checkout_url,checkout.qr_image_url,Math.floor(Date.now()/1000),orderId).run();
-      return reply(request,env,{ok:true,order:{order_id:orderId,product_id:productId,amount_cny:amountCny,payment_method:"ALIPAY",status:"pending",checkout_url:checkout.checkout_url,qr_image_url:checkout.qr_image_url}});
+      const checkout=await createQingtianPayOrder(env,orderId,amountCny,"晴天号铺商品："+String(product.name||"数字商品"),claims.sub,paymentMethod);
+      await env.DB.prepare("UPDATE product_payment_orders SET qingtianpay_order_no=?,checkout_url=?,qr_image_url=?,payment_method=?,qr_content=?,payment_amount_usdt=?,payment_rate=?,payment_address=?,updated_at=? WHERE order_id=?")
+        .bind(checkout.order_no,checkout.checkout_url||"",checkout.qr_image_url, paymentMethod,checkout.qr_content,checkout.payment_amount_usdt,checkout.payment_rate,checkout.payment_address,Math.floor(Date.now()/1000),orderId).run();
+      return reply(request,env,{ok:true,order:{order_id:orderId,product_id:productId,amount_cny:amountCny,payment_method:paymentMethod,status:"pending",checkout_url:checkout.checkout_url,qr_image_url:checkout.qr_image_url,qr_content:checkout.qr_content,payment_amount_usdt:checkout.payment_amount_usdt,payment_rate:checkout.payment_rate,payment_address:checkout.payment_address}});
     } catch(error) {
-      await env.DB.prepare("UPDATE product_payment_orders SET status='failed',error_code=?,updated_at=? WHERE order_id=?")
-        .bind(String(error?.message||"alipay_checkout_create_failed").slice(0,120),Math.floor(Date.now()/1000),orderId).run();
-      console.error("[alipay_product_checkout_failed]",String(error?.message||error));
-      return reply(request,env,{ok:false,error:error?.message==="qingtianpay_not_configured"?"payment_service_not_configured":"alipay_checkout_create_failed"},503);
+      await env.DB.prepare("UPDATE product_payment_orders SET status='failed',error_code=?,updated_at=? WHERE order_id=?").bind(String(error?.message||"qingtianpay_payment_create_failed").slice(0,120),Math.floor(Date.now()/1000),orderId).run();
+      console.error("[qingtianpay_product_payment_create_failed]",String(error?.message||error));
+      return reply(request,env,{ok:false,error:error?.message==="qingtianpay_not_configured"?"payment_service_not_configured":"qingtianpay_payment_create_failed"},503);
     }
   }
   if(request.method!=="GET"||!orderId) return reply(request,env,{ok:false,error:"method_not_allowed"},405);
@@ -1151,8 +1200,7 @@ async function userProductPayments(request, env, orderId = "") {
   if(order.status==="paid") order=await deliverPaidProductOrder(env,orderId);
   let content=null;
   if(["pending_delivery","processing","delivered"].includes(String(order.status))) {
-    const latest=await reconcileProductDelivery(env,order);
-    order=latest||order;
+    const latest=await reconcileProductDelivery(env,order); order=latest||order;
     if(order.status==="delivered") {
       try {
         const result=await originRequest(env,"GET","/api/internal/buy/"+encodeURIComponent(orderId)+"?user_id="+encodeURIComponent(String(claims.sub)));
@@ -1160,70 +1208,42 @@ async function userProductPayments(request, env, orderId = "") {
       } catch {}
     }
   }
-  return reply(request,env,{ok:true,order:{order_id:String(order.order_id),product_id:String(order.product_id),amount_cny:Number(order.amount_cny).toFixed(2),payment_method:"ALIPAY",status:String(order.status),checkout_url:order.checkout_url||null,qr_image_url:order.qr_image_url||null,error_code:order.error_code||null,content}});
+  return reply(request,env,{ok:true,order:{order_id:String(order.order_id),product_id:String(order.product_id),amount_cny:Number(order.amount_cny).toFixed(2),payment_method:String(order.payment_method||"ALIPAY"),status:String(order.status),checkout_url:order.checkout_url||null,qr_image_url:order.qr_image_url||null,qr_content:order.qr_content||null,payment_amount_usdt:order.payment_amount_usdt||null,payment_rate:order.payment_rate||null,payment_address:order.payment_address||null,error_code:order.error_code||null,content}});
 }
 
 async function userRechargeOrders(request, env) {
   let claims;
-  try { claims = await verifyToken(request, env); }
-  catch (e) { return reply(request, env, { ok: false, error: e.message }, 401); }
+  try { claims=await verifyToken(request,env); } catch(e) { return reply(request,env,{ok:false,error:e.message},401); }
   await ensureQingtianPayRechargeSchema(env);
-  if (request.method === "POST") {
-    let body;
-    try { body = await request.json(); } catch { return reply(request, env, { ok: false, error: "invalid_json" }, 400); }
-    const amount = String(body.amount_cny ?? "").trim();
-    const paymentMethod = String(body.payment_method || "USDT_TRC20").toUpperCase();
-    if (!["ALIPAY","USDT_TRC20"].includes(paymentMethod)) return reply(request, env, { ok: false, error: "invalid_payment_method" }, 400);
-    if (!/^\d{1,12}(?:\.\d{1,2})?$/.test(amount)) return reply(request, env, { ok: false, error: "invalid_amount" }, 400);
-    const cents = Math.round(Number(amount) * 100);
-    if (!Number.isSafeInteger(cents) || cents < 1000) {
-      return reply(request, env, { ok: false, error: "amount_below_minimum", minimum_amount_cny: "10.00" }, 400);
-    }
-    // 5% bonus is calculated proportionally on the full paid amount, rounded to cents.
-    const bonusCents = Math.round(cents * 0.05);
-    const creditedCents = cents + bonusCents;
-    const creditUnits = creditedCents * 25;
-    if (!Number.isSafeInteger(creditUnits) || creditUnits <= 0) {
-      return reply(request, env, { ok: false, error: "invalid_amount" }, 400);
-    }
-    const orderId = crypto.randomUUID(), now = Math.floor(Date.now()/1000);
+  if(request.method==="POST") {
+    let body; try { body=await request.json(); } catch { return reply(request,env,{ok:false,error:"invalid_json"},400); }
+    const amount=String(body.amount_cny??"").trim(),paymentMethod=String(body.payment_method||"ALIPAY").toUpperCase();
+    if(!["ALIPAY","ALIPAY_WAP","USDT_TRC20"].includes(paymentMethod)) return reply(request,env,{ok:false,error:"invalid_payment_method"},400);
+    if(!/^\d{1,12}(?:\.\d{1,2})?$/.test(amount)) return reply(request,env,{ok:false,error:"invalid_amount"},400);
+    const cents=Math.round(Number(amount)*100);
+    if(!Number.isSafeInteger(cents)||cents<1000) return reply(request,env,{ok:false,error:"amount_below_minimum",minimum_amount_cny:"10.00"},400);
+    const bonusCents=Math.round(cents*0.05),creditedCents=cents+bonusCents,creditUnits=creditedCents*25;
+    if(!Number.isSafeInteger(creditUnits)||creditUnits<=0) return reply(request,env,{ok:false,error:"invalid_amount"},400);
+    const orderId=crypto.randomUUID(),now=Math.floor(Date.now()/1000);
     await env.DB.prepare("INSERT INTO recharge_orders(order_id,user_id,amount_cny,credit_units,payment_method,status,created_at,updated_at) VALUES(?,?,?,?,?,'pending',?,?)")
-      .bind(orderId, claims.sub, (cents/100).toFixed(2), creditUnits, paymentMethod, now, now).run();
-    let checkout = null;
-    if (paymentMethod === "ALIPAY") {
-      try {
-        checkout=await createAlipayCheckout(env,orderId,(cents/100).toFixed(2),"晴天号铺账户充值",claims.sub);
-        await env.DB.prepare("INSERT INTO qingtianpay_recharge_links(order_id,qingtianpay_order_no,checkout_url,qr_image_url,created_at) VALUES(?,?,?,?,?)")
-          .bind(orderId,checkout.order_no,checkout.checkout_url,checkout.qr_image_url,now).run();
-      } catch(error) {
-        await env.DB.prepare("UPDATE recharge_orders SET status='failed',updated_at=? WHERE order_id=? AND status='pending'").bind(Math.floor(Date.now()/1000),orderId).run();
-        console.error("[alipay_recharge_create_failed]",String(error?.message||error));
-        return reply(request,env,{ok:false,error:error?.message==="qingtianpay_not_configured"?"payment_service_not_configured":"alipay_checkout_create_failed"},503);
-      }
+      .bind(orderId,claims.sub,(cents/100).toFixed(2),creditUnits,paymentMethod,now,now).run();
+    let checkout;
+    try {
+      checkout=await createQingtianPayOrder(env,orderId,(cents/100).toFixed(2),"晴天号铺账户充值",claims.sub,paymentMethod);
+      await env.DB.prepare("INSERT INTO qingtianpay_recharge_links(order_id,qingtianpay_order_no,checkout_url,qr_image_url,created_at,payment_method,qr_content,payment_amount_usdt,payment_rate,payment_address) VALUES(?,?,?,?,?,?,?,?,?,?)")
+        .bind(orderId,checkout.order_no,checkout.checkout_url||"",checkout.qr_image_url,now,paymentMethod,checkout.qr_content,checkout.payment_amount_usdt,checkout.payment_rate,checkout.payment_address).run();
+    } catch(error) {
+      await env.DB.prepare("UPDATE recharge_orders SET status='failed',updated_at=? WHERE order_id=? AND status='pending'").bind(Math.floor(Date.now()/1000),orderId).run();
+      console.error("[qingtianpay_recharge_create_failed]",String(error?.message||error));
+      return reply(request,env,{ok:false,error:error?.message==="qingtianpay_not_configured"?"payment_service_not_configured":"qingtianpay_payment_create_failed"},503);
     }
-    return reply(request, env, {
-      ok: true,
-      order: {
-        order_id: orderId, amount_cny: (cents/100).toFixed(2), payment_method: paymentMethod,
-        status: "pending", created_at: now,
-        ...(checkout ? { qingtianpay_order_no: checkout.order_no, checkout_url: checkout.checkout_url, qr_image_url: checkout.qr_image_url } : {})
-      },
-      ...(paymentMethod === "ALIPAY" ? { payment_provider: "qingtianpay" } : { payment_instructions: "请联系官方客服获取 USDT（TRC20）收款信息；付款后提交订单号与凭证，由客服核验入账。" })
-    }, 201);
+    return reply(request,env,{ok:true,order:{order_id:orderId,amount_cny:(cents/100).toFixed(2),payment_method:paymentMethod,status:"pending",created_at:now,qingtianpay_order_no:checkout.order_no,checkout_url:checkout.checkout_url,qr_image_url:checkout.qr_image_url,qr_content:checkout.qr_content,payment_amount_usdt:checkout.payment_amount_usdt,payment_rate:checkout.payment_rate,payment_address:checkout.payment_address},payment_provider:"qingtianpay"},201);
   }
-  const pending = await env.DB.prepare("SELECT r.order_id,r.amount_cny,r.payment_method,r.status,r.created_at,r.updated_at,r.paid_at FROM recharge_orders r WHERE r.user_id=? AND r.status='pending' AND r.payment_method='ALIPAY' ORDER BY r.created_at DESC LIMIT 20")
-    .bind(claims.sub).all();
-  for (const row of pending.results || []) await reconcileAlipayRecharge(env, row);
-  const result = await env.DB.prepare("SELECT r.order_id,r.amount_cny,r.payment_method,r.status,r.created_at,r.updated_at,r.paid_at,p.checkout_url FROM recharge_orders r LEFT JOIN qingtianpay_recharge_links p ON p.order_id=r.order_id WHERE r.user_id=? ORDER BY r.created_at DESC LIMIT 100")
-    .bind(claims.sub).all();
-  return reply(request, env, { ok: true, orders: (result.results || []).map(row => ({
-    order_id: String(row.order_id), amount_cny: Number(row.amount_cny).toFixed(2),
-    payment_method: String(row.payment_method), status: String(row.status),
-    created_at: Number(row.created_at), updated_at: Number(row.updated_at), paid_at: row.paid_at ? Number(row.paid_at) : null,
-    checkout_url: row.checkout_url ? String(row.checkout_url) : null
-  })) });
+  const pending=await env.DB.prepare("SELECT r.order_id,r.amount_cny,r.payment_method,r.status,r.created_at,r.updated_at,r.paid_at FROM recharge_orders r WHERE r.user_id=? AND r.status='pending' AND r.payment_method IN ('ALIPAY','ALIPAY_WAP','USDT_TRC20') ORDER BY r.created_at DESC LIMIT 30").bind(claims.sub).all();
+  for(const row of pending.results||[]) await reconcileQingtianPayRecharge(env,row);
+  const result=await env.DB.prepare("SELECT r.order_id,r.amount_cny,r.payment_method,r.status,r.created_at,r.updated_at,r.paid_at,p.checkout_url,p.qr_image_url,p.qr_content,p.payment_amount_usdt,p.payment_rate,p.payment_address,p.qingtianpay_order_no FROM recharge_orders r LEFT JOIN qingtianpay_recharge_links p ON p.order_id=r.order_id WHERE r.user_id=? ORDER BY r.created_at DESC LIMIT 100").bind(claims.sub).all();
+  return reply(request,env,{ok:true,orders:(result.results||[]).map(row=>({order_id:String(row.order_id),amount_cny:Number(row.amount_cny).toFixed(2),payment_method:String(row.payment_method),status:String(row.status),created_at:Number(row.created_at),updated_at:Number(row.updated_at),paid_at:row.paid_at?Number(row.paid_at):null,qingtianpay_order_no:row.qingtianpay_order_no||null,checkout_url:row.checkout_url?String(row.checkout_url):null,qr_image_url:row.qr_image_url||null,qr_content:row.qr_content||null,payment_amount_usdt:row.payment_amount_usdt||null,payment_rate:row.payment_rate||null,payment_address:row.payment_address||null}))});
 }
-
 
 let userWithdrawalsSchemaReady = false;
 async function ensureUserWithdrawalsSchema(env) {
@@ -1412,6 +1432,44 @@ async function userApiBilling(request,env) {
   await ensureApiLedger(env);
   const rows=await env.DB.prepare("SELECT id,order_id,product_id,key_id,action,amount_units,balance_after_units,created_at FROM api_billing_ledger WHERE user_id=? ORDER BY created_at DESC LIMIT 100").bind(claims.sub).all();
   return reply(request,env,{ok:true,entries:(rows.results||[]).map(x=>({id:x.id,order_id:x.order_id,product_id:x.product_id,key_id:x.key_id,action:x.action,amount_cny:(Number(x.amount_units||0)/10000*INTERNAL_CNY_PER_USDT).toFixed(2),balance_after_cny:(Number(x.balance_after_units||0)/10000*INTERNAL_CNY_PER_USDT).toFixed(2),created_at:Number(x.created_at)}))});
+}
+
+async function qingtianPayWebhook(request,env) {
+  const secret=String(env.QINGTIANPAY_WEBHOOK_SECRET||""),expectedSite=String(env.QINGTIANPAY_SITE_ID||"");
+  if(!secret||!expectedSite) return reply(request,env,{ok:false,error:"qingtianpay_webhook_not_configured"},503);
+  const signature=String(request.headers.get("x-qingtian-signature")||"").trim().toLowerCase();
+  if(!/^[a-f0-9]{64}$/.test(signature)) return reply(request,env,{ok:false,error:"invalid_signature"},401);
+  const raw=await request.arrayBuffer(),signatureBytes=Uint8Array.from(signature.match(/.{2}/g),part=>parseInt(part,16));
+  const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["verify"]);
+  if(!await crypto.subtle.verify("HMAC",key,signatureBytes,raw)) return reply(request,env,{ok:false,error:"invalid_signature"},401);
+  let body; try { body=JSON.parse(new TextDecoder().decode(raw)); } catch { return reply(request,env,{ok:false,error:"invalid_json"},400); }
+  if(String(request.headers.get("x-qingtian-event")||body.event||"")!=="order.paid") return reply(request,env,{ok:true,ignored:true});
+  if(String(body.site_id||"")!==expectedSite) return reply(request,env,{ok:false,error:"site_mismatch"},403);
+  const paymentOrderNo=String(body.order_no||"").trim(),amountMinor=Number(body.amount_minor);
+  if(!paymentOrderNo||!Number.isSafeInteger(amountMinor)||amountMinor<=0||String(body.currency||"CNY").toUpperCase()!=="CNY") return reply(request,env,{ok:false,error:"invalid_paid_event"},400);
+  const now=Math.floor(Date.now()/1000);
+  const recharge=await env.DB.prepare("SELECT r.order_id,r.amount_cny,r.status FROM qingtianpay_recharge_links p JOIN recharge_orders r ON r.order_id=p.order_id WHERE p.qingtianpay_order_no=?").bind(paymentOrderNo).first();
+  if(recharge) {
+    if(Math.round(Number(recharge.amount_cny)*100)!==amountMinor) return reply(request,env,{ok:false,error:"payment_amount_mismatch"},409);
+    if(recharge.status==="paid") return reply(request,env,{ok:true,already_paid:true});
+    const paid=await env.DB.prepare("WITH paid AS (UPDATE recharge_orders SET status='paid',paid_at=?,updated_at=? WHERE order_id=? AND status='pending' RETURNING user_id,credit_units) UPDATE users SET balance_units=users.balance_units+paid.credit_units,balance=ROUND((users.balance_units+paid.credit_units)/10000.0,4),updated_at=? FROM paid WHERE users.id=paid.user_id RETURNING users.id").bind(now,now,recharge.order_id,now).first();
+    if(!paid) {
+      const current=await env.DB.prepare("SELECT status,amount_cny FROM recharge_orders WHERE order_id=?").bind(recharge.order_id).first();
+      if(current?.status==="paid"&&Math.round(Number(current.amount_cny)*100)===amountMinor) return reply(request,env,{ok:true,already_paid:true});
+      return reply(request,env,{ok:false,error:"recharge_order_not_pending"},409);
+    }
+    return reply(request,env,{ok:true,credited:true,order_id:recharge.order_id});
+  }
+  const product=await env.DB.prepare("SELECT order_id,amount_cny,status FROM product_payment_orders WHERE qingtianpay_order_no=?").bind(paymentOrderNo).first();
+  if(product) {
+    if(Math.round(Number(product.amount_cny)*100)!==amountMinor) return reply(request,env,{ok:false,error:"payment_amount_mismatch"},409);
+    if(["paid","processing","pending_delivery","delivered","delivery_failed"].includes(String(product.status))) return reply(request,env,{ok:true,already_paid:true});
+    const changed=await env.DB.prepare("UPDATE product_payment_orders SET status='paid',trade_no=COALESCE(?,trade_no),paid_at=?,updated_at=? WHERE order_id=? AND status='pending' RETURNING order_id").bind(body.trade_no?String(body.trade_no):null,now,now,product.order_id).first();
+    if(!changed) return reply(request,env,{ok:false,error:"product_order_not_pending"},409);
+    await deliverPaidProductOrder(env,product.order_id);
+    return reply(request,env,{ok:true,paid:true,order_id:product.order_id});
+  }
+  return reply(request,env,{ok:false,error:"payment_order_not_found"},404);
 }
 
 async function confirmRecharge(request, env) {
@@ -1805,6 +1863,7 @@ export default {
       if (url.pathname === "/api/user/profile" && request.method === "POST") return await updateUserProfile(request, env);
       if (url.pathname === "/api/user/change-password/send-code" && request.method === "POST") return await sendPasswordChangeCode(request, env);
       if (url.pathname === "/api/user/change-password" && request.method === "POST") return await changeUserPassword(request, env);
+      if (url.pathname === "/api/qingtianpay/webhook" && request.method === "POST") return await qingtianPayWebhook(request,env);
       if (url.pathname === "/api/alipay/notify" && request.method === "POST") return await alipayNotify(request, env);
       if (url.pathname === "/api/cron/product-payments" && request.method === "GET") return await reconcileProductPaymentsCron(request,env);
       if (url.pathname === "/api/user/recharge-orders" && ["GET","POST"].includes(request.method)) return await userRechargeOrders(request, env);

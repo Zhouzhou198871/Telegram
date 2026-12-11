@@ -650,47 +650,37 @@ function fullProductDescriptionParts(item) {
     .filter(Boolean);
 }
 
-async function pollAlipayProductOrder(orderId,statusNode,createButton) {
+async function pollProductPaymentOrder(orderId,statusNode,createButton) {
   for(let i=0;i<150;i++) {
     await new Promise(resolve=>setTimeout(resolve,4000));
     try {
       const result=await api("/api/user/product-payments/"+encodeURIComponent(orderId));
-      const order=result.order||{};
+      const order=result.order||{},isUsdt=order.payment_method==="USDT_TRC20";
       if(order.status==="delivered"&&order.content) {
         statusNode.textContent="支付成功，商品已自动发货。";
-        createButton.disabled=true;
-        createButton.textContent="支付完成";
-        showDelivery(order.content);
-        return;
+        createButton.disabled=true;createButton.textContent="支付完成";showDelivery(order.content);return;
       }
-      if(order.status==="delivered") {
-        statusNode.textContent="支付已确认，正在读取交付内容…";
-        continue;
-      }
+      if(order.status==="delivered") { statusNode.textContent="支付已确认，正在读取交付内容…";continue; }
       if(order.status==="delivery_failed") {
         statusNode.textContent="支付已确认，但商品交付暂未完成，请联系客服处理。订单号："+orderId;
-        createButton.disabled=false;
-        createButton.textContent="重新查询交付状态";
-        return;
+        createButton.disabled=false;createButton.textContent="重新查询交付状态";return;
       }
-      if(order.status==="failed") {
-        statusNode.textContent="支付订单创建失败，请返回商品详情后重试。";
-        createButton.disabled=false;
-        createButton.textContent="重新生成收款码";
-        return;
+      if(["failed","expired"].includes(order.status)) {
+        statusNode.textContent=order.status==="expired"?"支付订单已过期，请重新创建订单。":"支付订单创建失败，请返回商品详情后重试。";
+        createButton.disabled=false;createButton.textContent="重新生成收款码";return;
       }
-      statusNode.textContent=order.status==="pending_delivery"||order.status==="processing"?"已收到付款，正在自动采购并交付…":"等待支付宝付款，付款成功后将自动发货…";
+      statusNode.textContent=order.status==="pending_delivery"||order.status==="processing"?"已收到付款，正在自动采购并交付…":(isUsdt?"等待 USDT（TRC20）链上到账，到账后自动发货…":"等待支付宝确认付款，付款成功后自动发货…");
     } catch {}
   }
   statusNode.textContent="仍在等待支付中心确认，可点击下方按钮重新查询订单状态。";
-  createButton.disabled=false;
-  createButton.textContent="重新查询订单状态";
-  createButton.onclick=()=>pollAlipayProductOrder(orderId,statusNode,createButton);
+  createButton.disabled=false;createButton.textContent="重新查询订单状态";
+  createButton.onclick=()=>pollProductPaymentOrder(orderId,statusNode,createButton);
 }
+
 function renderProductSubpage() {
   const params = new URLSearchParams(window.location.search);
   const view = params.get("view") || "";
-  if (!["product", "usdt", "alipay"].includes(view)) return false;
+  if (!["product", "usdt", "alipay", "alipay_wap"].includes(view)) return false;
   const productId = params.get("product_id") || "";
   const item = allProducts.find(product => String(product.product_id) === productId);
   if (!item) return false;
@@ -769,8 +759,9 @@ function renderProductSubpage() {
     const methods = document.createElement("div");
     methods.className = "product-payment-methods";
     for (const [method, label, sub] of [
-      ["alipay", "支付宝支付", "进入支付宝独立支付页面"],
-      ["usdt", "USDT 支付", "进入 USDT 独立支付页面"]
+      ["alipay", "支付宝扫码", "支付宝扫码付款"],
+      ["alipay_wap", "支付宝手机支付", "跳转支付宝收银台"],
+      ["usdt", "USDT（TRC20）", "链上转账，自动核验"]
     ]) {
       const link = document.createElement("a");
       link.className = "product-payment-choice";
@@ -780,55 +771,55 @@ function renderProductSubpage() {
     }
     card.append(methodTitle, methods);
   } else {
-    const methodTitle = safeText("h2", "product-detail-section-title", view === "alipay" ? "支付宝支付" : "USDT 支付");
+    const methodTitle = safeText("h2", "product-detail-section-title", view === "usdt" ? "USDT（TRC20）支付" : view === "alipay_wap" ? "支付宝手机收银台" : "支付宝扫码支付");
     paymentAmountNode = safeText("div", "product-detail-price", "应付金额：" + formatPrice(item.price_cny));
     const backToDetail = safeText("a", "product-payment-back", "返回商品详情");
     backToDetail.href = "./shop.html?" + new URLSearchParams({ view: "product", product_id: productId }).toString();
-    if(view==="alipay") {
-      const note=safeText("p","product-payment-notice","生成收款码后，请使用支付宝扫码付款。支付中心确认到账后，系统自动采购并交付商品。");
-      const qrPanel=document.createElement("div");
-      qrPanel.className="product-payment-qr-panel";
+    {
+      const paymentMethod=view==="usdt"?"USDT_TRC20":view==="alipay_wap"?"ALIPAY_WAP":"ALIPAY";
+      const isUsdt=paymentMethod==="USDT_TRC20",isWap=paymentMethod==="ALIPAY_WAP";
+      const note=safeText("p","product-payment-notice",isUsdt?"请使用 TRC20 网络转账，并严格按订单显示的 USDT 数量付款。支付中心确认链上到账后自动采购并交付。":isWap?"创建订单后打开支付宝手机收银台完成付款。支付中心确认到账后自动采购并交付。":"创建订单后使用支付宝扫描专属二维码付款。支付中心确认到账后自动采购并交付。");
+      const qrPanel=document.createElement("div");qrPanel.className="product-payment-qr-panel";
       const status=safeText("p","product-payment-notice","订单尚未创建。");
-      const createButton=safeText("button","primary-button","生成支付宝收款码");
-      createButton.type="button";
+      const createButton=safeText("button","primary-button","创建支付订单");createButton.type="button";
       createButton.onclick=async()=>{
-        createButton.disabled=true;
-        createButton.textContent="正在创建订单…";
-        status.textContent="正在向支付接口申请收款码…";
+        createButton.disabled=true;createButton.textContent="正在创建订单…";status.textContent="正在向晴天支付中心申请订单…";
         try {
-          const result=await api("/api/user/product-payments",{method:"POST",body:JSON.stringify({product_id:productId})});
+          const result=await api("/api/user/product-payments",{method:"POST",body:JSON.stringify({product_id:productId,payment_method:paymentMethod})});
           if(!result.ok||!result.order) throw new Error(result.error||"payment_create_failed");
-          const order=result.order;
-          qrPanel.replaceChildren();
-          let qrUrl=order.qr_image_url;
-          if(!qrUrl&&order.checkout_url) qrUrl="https://api.qrserver.com/v1/create-qr-code/?size=300x300&data="+encodeURIComponent(order.checkout_url);
+          const order=result.order;qrPanel.replaceChildren();
+          const qrUrl=String(order.qr_image_url||"").trim();
           if(qrUrl) {
-            const image=document.createElement("img");
-            image.src=qrUrl;image.alt="支付宝商品收款二维码";image.loading="eager";image.referrerPolicy="no-referrer";
-            image.style.cssText="display:block;width:min(280px,100%);height:auto;margin:12px auto;border-radius:12px;background:#fff;padding:10px";
-            qrPanel.appendChild(image);
+            const parsed=new URL(qrUrl,window.location.origin);
+            if(parsed.protocol==="https:"&&parsed.hostname==="pay-api.lynli.me") {
+              const image=document.createElement("img");image.src=parsed.href;image.alt=isUsdt?"USDT TRC20 收款二维码":"支付宝收款二维码";image.loading="eager";image.referrerPolicy="no-referrer";
+              image.style.cssText="display:block;width:min(280px,100%);height:auto;margin:12px auto;border-radius:12px;background:#fff;padding:10px";qrPanel.appendChild(image);
+            }
           }
+          if(order.payment_amount_usdt) qrPanel.appendChild(safeText("p","product-payment-notice","本单应付："+order.payment_amount_usdt+" USDT（TRC20）"));
+          if(order.payment_address) qrPanel.appendChild(safeText("p","product-payment-notice","收款地址："+order.payment_address));
           if(order.checkout_url) {
-            const link=safeText("a","product-payment-back","打开支付宝收银台");
-            link.href=order.checkout_url;link.target="_blank";link.rel="noopener noreferrer";
-            qrPanel.appendChild(link);
+            try {
+              const target=new URL(order.checkout_url);
+              const host=target.hostname;
+              const trusted=target.protocol==="https:"&&(host==="pay-api.lynli.me"||host==="alipay.com"||host.endsWith(".alipay.com")||host.endsWith(".alipay.cn"));
+              if(trusted) {
+                const link=safeText("a","product-payment-back",isUsdt?"打开收款信息":"打开支付宝手机收银台");
+                link.href=target.href;link.target="_blank";link.rel="noopener noreferrer";qrPanel.appendChild(link);
+              }
+            } catch {}
           }
-          const orderNo=safeText("p","product-payment-notice","订单号："+order.order_id+" · 应付 ¥"+order.amount_cny);
+          const orderNo=safeText("p","product-payment-notice","商城订单："+order.order_id+" · 应付 ¥"+order.amount_cny+" · 支付中心订单："+(order.qingtianpay_order_no||"已创建"));
           qrPanel.appendChild(orderNo);
-          createButton.textContent="查询支付状态";
-          createButton.disabled=false;
-          createButton.onclick=()=>pollAlipayProductOrder(order.order_id,status,createButton);
-          await pollAlipayProductOrder(order.order_id,status,createButton);
+          createButton.textContent="查询支付状态";createButton.disabled=false;
+          createButton.onclick=()=>pollProductPaymentOrder(order.order_id,status,createButton);
+          await pollProductPaymentOrder(order.order_id,status,createButton);
         } catch(error) {
-          status.textContent=error.message==="payment_service_not_configured"?"支付宝支付接口尚未完成配置，请联系客服。":"收款码生成失败，请稍后重试。";
-          createButton.disabled=false;
-          createButton.textContent="重新生成收款码";
+          status.textContent=error.message==="payment_service_not_configured"?"晴天支付中心尚未配置商城独立密钥，请联系管理员。":error.message==="qingtianpay_amount_out_of_range"?"支付中心单笔金额范围为 ¥1–¥1000，请联系客服处理大额订单。":"支付订单创建失败，请稍后重试。";
+          createButton.disabled=false;createButton.textContent="重新创建支付订单";
         }
       };
       card.append(methodTitle,paymentAmountNode,note,createButton,qrPanel,status,backToDetail);
-    } else {
-      const note=safeText("p","product-payment-notice","USDT（TRC20）收款地址与链上到账监听尚未配置完成，当前暂不开放，不会显示或生成未验证的收款地址。");
-      card.append(methodTitle,paymentAmountNode,note,backToDetail);
     }
   }
   page.appendChild(card);

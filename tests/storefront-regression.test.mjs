@@ -44,7 +44,7 @@ test("USDT and Alipay subpages keep their own payment amount node", () => {
   assert.match(script, /let paymentAmountNode = null/);
   assert.match(script, /card\.append\(methodTitle,paymentAmountNode,note,backToDetail\)/);
   assert.doesNotMatch(script, /card\.append\(methodTitle,amount,note,backToDetail\)/);
-  assert.match(script, /view==="alipay"/);
+  assert.match(script, /view\s*===\s*"alipay_wap"/);
 });
 
 test("supplier detail API uses the real upstream SKU endpoint and cache", () => {
@@ -237,7 +237,7 @@ test("recharge minimum is ¥10 and the 5 percent bonus is proportional on the fu
   assert.match(read("recharge.html"), /充值 ¥10 赠送 ¥0\.50/);
   assert.match(read("recharge.html"), /充值 ¥100 赠送 ¥5\.00/);
   assert.match(read("recharge.js"), /Math\.round\(cents \* 0\.05\) \/ 100/);
-  assert.match(read("recharge.js"), /Number\(amount\) < 10/);
+  assert.match(read("recharge.js"), /Number\(amount\)<10/);
 });
 
 test("account pages centralize expired-session handling and keep API key feedback accessible", () => {
@@ -267,8 +267,8 @@ test("all six account pages refresh the shared stylesheet and handle auth failur
   }
   assert.match(read("workbench.js"), /r\.status===401\|\|/);
   assert.match(read("recharge.js"), /response\.status === 401/);
-  assert.match(read("recharge.js"), /document\.visibilityState === "hidden"/);
-  assert.match(read("recharge.js"), /待付款 \/ 待核验/);
+  assert.match(read("recharge.js"), /document\.visibilityState==="hidden"/);
+  assert.match(read("recharge.js"), /待付款/);
 });
 
 test("profile recharge history distinguishes Alipay payment from USDT verification", () => {
@@ -295,4 +295,20 @@ test("login and registration verification inputs strip non-digits and avoid iner
   assert.ok(!register.includes(String.raw`replace(/\\D/g`), "registration must not use a literal-backslash regex");
   assert.doesNotMatch(auth, /id="rememberMe"/, "do not show a remember-password control that has no implementation");
   assert.match(auth, /login\.js\?v=login-code-sanitizer-20261211-v1/);
+});
+
+
+test("storefront payments use the dedicated Qingtian API for Alipay QR/WAP and USDT with signed callbacks", () => {
+  const paymentWorker=read("worker.js"), recharge=read("recharge.js"), rechargeHtml=read("recharge.html");
+  assert.match(paymentWorker,/payment_method:method/);
+  assert.match(paymentWorker,/paymentMethod==="USDT_TRC20"\?"usdt"/);
+  assert.match(paymentWorker,/qingtianPayWebhook/);
+  assert.match(paymentWorker,/crypto\.subtle\.verify\("HMAC"/);
+  assert.match(paymentWorker,/payment_amount_usdt/);
+  assert.doesNotMatch(paymentWorker,/payment_method:"alipay_jsapi"/);
+  assert.match(script,/ALIPAY_WAP/);
+  assert.match(script,/pollProductPaymentOrder/);
+  assert.match(recharge,/qingtianpay_usdt_amount_missing/);
+  assert.match(rechargeHtml,/data-method="ALIPAY_WAP"/);
+  assert.match(rechargeHtml,/data-method="USDT_TRC20"/);
 });

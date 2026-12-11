@@ -38,6 +38,12 @@
   function safePaymentUrl(value) {
     try { const u=new URL(String(value||""));return u.protocol==="https:"?u.href:""; } catch { return ""; }
   }
+  function safeCheckoutUrl(value) {
+    try {
+      const u=new URL(String(value||"")),host=u.hostname;
+      return u.protocol==="https:"&&(host==="pay-api.lynli.me"||host==="alipay.com"||host.endsWith(".alipay.com")||host.endsWith(".alipay.cn"))?u.href:"";
+    } catch { return ""; }
+  }
   function renderPendingOrder(order) {
     activeOrderId=String(order.order_id||"");
     const amount=Number(order.amount_cny||0),bonus=bonusFor(amount),isUsdt=order.payment_method==="USDT_TRC20";
@@ -53,7 +59,7 @@
     const qr=$("paymentQr"),qrUrl=safePaymentUrl(order.qr_image_url);
     if(qrUrl&&new URL(qrUrl).hostname==="pay-api.lynli.me") { qr.src=qrUrl;qr.hidden=false; }
     else { qr.removeAttribute("src");qr.hidden=true; }
-    const checkout=safePaymentUrl(order.checkout_url);
+    const checkout=safeCheckoutUrl(order.checkout_url);
     if(checkout) { $("checkoutLink").href=checkout;$("checkoutLink").hidden=false;$("checkoutLink").textContent=isUsdt?"打开收款信息":"打开支付宝手机收银台"; }
     else $("checkoutLink").hidden=true;
     $("contact").hidden=true;
@@ -123,7 +129,8 @@
         payment_service_not_configured:"商城独立支付密钥尚未配置。",
         qingtianpay_payment_create_failed:"支付中心创建订单失败，请稍后重试。",
         qingtianpay_rate_unavailable:"暂时无法获取 USDT/CNY 汇率，请稍后重试。",
-        qingtianpay_usdt_amount_missing:"支付中心未返回本单 USDT 精确金额，为避免转错金额，暂不显示付款指引。"
+        qingtianpay_usdt_amount_missing:"支付中心未返回本单 USDT 精确金额，为避免转错金额，暂不显示付款指引。",
+        qingtianpay_amount_out_of_range:"支付中心单笔金额范围为 ¥1–¥1000，请联系客服处理大额充值。"
       };
       msg(messages[error.message]||("创建失败："+String(error.message||"unknown_error")),"error");
     } finally { button.disabled=false;button.textContent="创建充值订单"; }
