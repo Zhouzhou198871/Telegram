@@ -28,7 +28,7 @@
   "crons": [
     {
       "path": "/api/cron/catalog-sync",
-      "schedule": "*/30 * * * *"
+      "schedule": "0 3 * * *"
     }
   ]
 }
