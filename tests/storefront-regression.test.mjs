@@ -507,3 +507,22 @@ test("Alipay recharge callbacks enforce the 120-second deadline before crediting
   assert.match(jsapi,/created_at\+120>\=\$1/);
   assert.match(jsapi,/!p\.gmt_payment/);
 });
+
+test("Alipay timely payments survive a local expiry-sweep race without accepting late funds", () => {
+  const worker=read("worker.js");
+  const callback=worker.slice(worker.indexOf("async function alipayNotify("),worker.indexOf("async function reconcileQingtianPayRecharge("));
+  assert.match(callback,/created_at\|\|0\)\+120/);
+  assert.match(callback,/payment_received_after_expiry/);
+  assert.match(callback,/created_at\+120>=\?/);
+  assert.match(callback,/status IN \\('pending','expired'\\)/);
+  assert.match(callback,/error_code==="payment_order_expired"/);
+  assert.match(callback,/!p\.gmt_payment/);
+  const jsapi=read("payment-worker.js");
+  assert.match(jsapi,/expires=Number\(rows\[0\]\.created_at\)\+120/);
+  assert.match(jsapi,/timeout_express:"2m"/);
+  assert.match(jsapi,/r\.created_at/);
+  assert.match(jsapi,/created_at\+120>\=\$1/);
+  assert.match(jsapi,/status IN \\('pending','expired'\\)/);
+  assert.match(jsapi,/error_code==="payment_order_expired"/);
+  assert.match(jsapi,/!p\.gmt_payment/);
+});
