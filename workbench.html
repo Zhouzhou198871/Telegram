@@ -44,26 +44,26 @@ body > header .account-subnav a[aria-current="page"]{background:#edf5ff!importan
 <header class="account-header"><a class="account-brand" href="./shop.html" aria-label="晴天号铺首页"><img src="./logo.jpg" alt=""><span>晴天号铺</span></a><nav class="account-subnav" aria-label="账户导航"><a href="./shop.html">返回首页</a><a href="./orders.html">订单详情</a><a href="./profile.html">个人中心</a><a href="./invite.html">邀请奖励</a><a href="./workbench.html" aria-current="page">工作台</a><a href="./recharge.html">充值入口</a><a href="./withdraw.html">余额提现</a></nav></header>
 <main class="wb-main">
 <nav class="wb-breadcrumb"><a href="./shop.html">首页</a> / <span>API 开放工作台</span></nav>
-<div class="wb-title"><h1>API 开放工作台</h1><p>管理 API 密钥、查询账号商品、提交购买订单，并追踪调用与扣费记录。</p></div>
+<div class="wb-title"><div><h1>API 开放工作台</h1><p>管理 API 密钥、读取商品目录、提交购买订单，并核对调用与资金变动记录。</p></div><button id="wbRefresh" class="wb-btn" type="button">刷新数据</button></div>
 <section class="wb-grid" aria-live="polite">
 <div class="wb-card"><span>账户余额</span><strong id="wbBalance">读取中…</strong></div>
 <div class="wb-card"><span>API 调用资格</span><strong id="wbEligibility">检查中…</strong></div>
-<div class="wb-card"><span>API 调用次数</span><strong id="wbCallCount">—</strong></div>
+<div class="wb-card"><span>最近调用记录</span><strong id="wbCallCount">—</strong></div>
 </section>
 <section class="wb-section">
 <h2>API 调用资格</h2>
 <div id="wbEligibilityNote" class="wb-status">正在检查账户余额…</div>
-<p>账户余额必须保持不低于 ¥500 才能调用 API。¥500 是资格门槛，不会单独扣除；实际下单按商品实时售价扣费。若下单后余额低于 ¥500，后续 API 请求会被拒绝，直到账户余额恢复至门槛。</p>
+<p>账户可用余额需保持不低于 ¥500 才能调用 API。该金额是资格门槛，不会单独扣除；商品订单按创建时确认的商城售价扣款。余额低于门槛后，API 调用将暂停，余额恢复达标后自动恢复。</p>
 </section>
 <section class="wb-section">
 <div class="wb-row wb-between"><h2>API 密钥</h2><button class="wb-btn primary" id="wbCreateKey">创建 API 密钥</button></div>
-<p>密钥只在创建时完整展示一次。请妥善保管，不要放在公开网页或提交到代码仓库。</p>
+<p>密钥只在创建时完整展示一次。建议为不同应用分别创建密钥；不要将密钥写入前端网页、公开仓库或截图。发现泄露请立即撤销。</p><div class="wb-row"><input class="wb-input" id="wbKeyLabel" maxlength="40" autocomplete="off" placeholder="密钥名称，例如：自有系统"><span class="wb-hint">最多 40 个字符</span></div>
 <div id="wbNewKey" hidden><div class="wb-status good">新密钥已生成，请立即复制保存。关闭页面后无法再次查看完整密钥。</div><div class="wb-row"><input class="wb-input" id="wbNewKeyValue" readonly><button class="wb-btn" id="wbCopyNewKey">复制密钥</button></div></div>
 <div id="wbKeys"><div class="wb-empty">正在读取密钥…</div></div>
 </section>
 <section class="wb-section">
 <h2>商品 API 测试</h2>
-<p>输入 API 密钥后，可读取真实商品目录。接口返回商品 ID、名称、分类、真实图标、人民币售价、库存数量及可购买状态。</p>
+<p>输入 API 密钥后，可读取当前可售商品。测试结果仅展示商品编号、名称、分类、最终人民币售价与购买状态，不展示库存数量或内部供货信息。</p>
 <div class="wb-row"><input class="wb-input" id="wbTestKey" type="password" autocomplete="off" placeholder="粘贴 qt_live_ 开头的 API 密钥"><button class="wb-btn primary" id="wbTestProducts">查询商品</button></div>
 <div id="wbProducts" class="wb-table-wrap" style="margin-top:14px"><div class="wb-empty">尚未查询商品。</div></div>
 </section>
@@ -72,8 +72,8 @@ body > header .account-subnav a[aria-current="page"]{background:#edf5ff!importan
 <p><strong>API 基础地址：</strong> <code>https://shop.lynli.me</code></p>
 <p><strong>鉴权方式：</strong> HTTP Bearer Token，所有接口均要求有效 API Key，且账户余额至少 ¥500。</p>
 <div class="wb-endpoint"><span class="wb-method">GET</span><div><code>/api/v1/account</code><br>读取账户邮箱、昵称、余额与最低余额要求。</div></div>
-<div class="wb-endpoint"><span class="wb-method">GET</span><div><code>/api/v1/products</code><br>查询全部可售商品，返回商品详情、价格、库存、图标、价格验证状态。</div></div>
-<div class="wb-endpoint"><span class="wb-method">GET</span><div><code>/api/v1/products/{product_id}</code><br>查询单个商品详情与实时库存。</div></div>
+<div class="wb-endpoint"><span class="wb-method">GET</span><div><code>/api/v1/products</code><br>查询可售商品编号、名称、分类、图标、商城售价与购买状态。</div></div>
+<div class="wb-endpoint"><span class="wb-method">GET</span><div><code>/api/v1/products/{product_id}</code><br>查询单个商品的商城售价与购买状态。</div></div>
 <div class="wb-endpoint"><span class="wb-method">POST</span><div><code>/api/v1/orders</code><br>创建商品购买订单。请求头必须携带 Idempotency-Key，避免网络重试导致重复下单。</div></div>
 <div class="wb-endpoint"><span class="wb-method">GET</span><div><code>/api/v1/orders</code><br>读取当前 API 账户最近 100 笔商品订单。</div></div>
 <h3 style="font-size:14px;margin:18px 0 8px">1. 查询商品</h3>
@@ -92,10 +92,10 @@ body > header .account-subnav a[aria-current="page"]{background:#edf5ff!importan
 <pre class="wb-code">curl "https://shop.lynli.me/api/v1/orders" \
   -H "Authorization: Bearer YOUR_API_KEY"</pre>
 <details><summary>响应字段与错误码</summary>
-<p><strong>商品字段：</strong> product_id、name、category、icon、icon_url、price_cny、price_usdt、stock、currency、price_verified、purchasable。</p>
+<p><strong>商品字段：</strong> product_id、name、category、icon、icon_url、price_cny、currency、purchasable。接口只返回商城最终售价，不返回上游成本、库存数量或内部核验字段。</p>
 <p><strong>订单状态：</strong> reserved（已扣款待处理）、pending（处理中）、delivered（交付成功）、refunded（失败已退款）。</p>
 <p><strong>常见 HTTP 状态：</strong> 200/201 成功；202 订单处理中；400 参数错误；401 密钥缺失或无效；403 余额不足 ¥500 或无 API 资格；402 商品金额余额不足；404 商品不存在；409 商品下架、库存不足、价格快照过期或幂等键冲突；503 服务暂不可用，请稍后重试。</p>
-<p>商品价格与库存会在下单时再次校验；目录数据超过 180 秒未更新时，非本地库存商品不可购买。失败订单由现有购买流程退款。</p>
+<p>商品价格与可售状态会在下单时再次向服务端校验；商品目录超过 40 分钟未刷新时，相关商品会暂时停止下单。失败订单按订单处理结果执行退款。</p>
 </details>
 </section>
 <section class="wb-section">
@@ -108,5 +108,5 @@ body > header .account-subnav a[aria-current="page"]{background:#edf5ff!importan
 </section>
 </main>
 <footer class="footer-note" style="width:100%;margin:0 auto 18px;text-align:center;color:#a1aab8;font-size:10px;line-height:1.7">2026 晴天号铺 版权所有<br>所有账号仅供合法合规用途，严禁用于任何违法行为。</footer>
-<script src="./workbench.js?v=api-workbench-20261126-v1" defer></script>
+<script src="./workbench.js?v=api-workbench-public-ready-20261211-v2" defer></script>
 </body></html>
