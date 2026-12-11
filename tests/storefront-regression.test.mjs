@@ -535,3 +535,15 @@ test("manual admin recharge confirmation cannot bypass the 120-second order dead
   assert.match(confirm,/created_at\+120>=\?/);
   assert.match(confirm,/constantTimeStringEqual\(request\.headers\.get\("X-Admin-Key"\)/);
 });
+
+test("verified provider callbacks recover timely product payments after expiry sweeps", () => {
+  const source=read("worker.js");
+  const alipay=source.slice(source.indexOf("async function alipayNotify("),source.indexOf("async function reconcileQingtianPayRecharge("));
+  assert.match(alipay,/productOrder\.error_code!=="payment_order_expired"/);
+  assert.match(alipay,/status IN \('pending','expired'\)/);
+  assert.match(alipay,/COALESCE\(payment_expires_at,created_at\+120\)>=\?/);
+  const webhook=source.slice(source.indexOf("async function qingtianPayWebhook("),source.indexOf("async function confirmRecharge("));
+  assert.match(webhook,/recharge\.error_code==="payment_order_expired"/);
+  assert.match(webhook,/product\.error_code!=="payment_order_expired"/);
+  assert.match(webhook,/COALESCE\(payment_expires_at,created_at\+120\)>=\?/);
+});
