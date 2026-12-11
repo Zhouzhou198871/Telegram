@@ -394,7 +394,13 @@ async function handleInternal(method, url, headers, rawBody, db) {
       return {status:200,body:{ok:true,status:"failed",error_code:"price_changed"}};
     }
     const now = Math.floor(Date.now()/1000);
-    await db.unsafe("INSERT INTO shop_supplier_orders(order_id,user_id,status,created_at,updated_at) VALUES($1,$2,'processing',$3,$3)",[orderId,userId,now]);
+    const claimed = await db.unsafe("INSERT INTO shop_supplier_orders(order_id,user_id,status,created_at,updated_at) VALUES($1,$2,'processing',$3,$3) ON CONFLICT(order_id) DO NOTHING RETURNING order_id",[orderId,userId,now]);
+    if (!claimed.length) {
+      const concurrent = await db.unsafe("SELECT * FROM shop_supplier_orders WHERE order_id=$1",[orderId]);
+      if (!concurrent.length) return {status:503,body:{ok:false,status:"pending",error_code:"order_claim_retry"}};
+      const row = concurrent[0];
+      return {status:200,body:{ok:true,status:row.status,order_id:orderId,content:row.delivery_ciphertext ? decryptDelivery(row.delivery_ciphertext) : null,error_code:row.error_code,supplier_order_id:row.supplier_order_id}};
+    }
     const apiKey = process.env.SHOP_BUY_API_KEY || "";
     if (!apiKey) {
       await db.unsafe("UPDATE shop_supplier_orders SET status='failed',error_code='supplier_not_configured',updated_at=$2 WHERE order_id=$1",[orderId,now]);
