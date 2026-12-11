@@ -137,6 +137,15 @@ test("storefront uses a live USDT/CNY quote and snapshots the rate for balance o
   assert.doesNotMatch(script, /Number\(user\.balance \|\| 0\) \* 4/);
 });
 
+test("supplier order claims always have a database-enforced unique order ID", () => {
+  assert.match(apiIndex, /CREATE TABLE IF NOT EXISTS shop_supplier_orders/);
+  assert.match(apiIndex, /CREATE UNIQUE INDEX IF NOT EXISTS shop_supplier_orders_order_id_uidx ON shop_supplier_orders\\(order_id\\)/);
+  assert.match(apiIndex, /await ensureSupplierOrderSchema\\(db\\)/);
+  assert.match(read("schema.sql"), /CREATE TABLE IF NOT EXISTS shop_supplier_orders/);
+  assert.match(read("schema.sql"), /CREATE UNIQUE INDEX IF NOT EXISTS shop_supplier_orders_order_id_uidx/);
+  assert.match(apiIndex, /ON CONFLICT\\(order_id\\) DO NOTHING RETURNING order_id/);
+});
+
 test("upstream retail markup is fixed at exactly 2x and cannot be configured by admins or runtime settings", () => {
   assert.match(worker, /const RETAIL_PRICE_MULTIPLIER = 2;/);
   assert.match(apiIndex, /const RETAIL_PRICE_MULTIPLIER = 2;/);
