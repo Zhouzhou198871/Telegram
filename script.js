@@ -518,7 +518,7 @@ function drawFilteredProducts() {
   else grid.appendChild(fragment);
   if (moreButton && items.length > visibleItems.length) {
     moreButton.hidden = false;
-    moreButton.textContent = `加载更多商品（剩余 ${items.length-visibleItems.length} 件）`;
+    moreButton.textContent = "加载更多商品";
   }
 }
 
@@ -743,7 +743,7 @@ function renderProductSubpage() {
     for (const part of descriptionParts) list.appendChild(safeText("li", "", part));
     description.appendChild(list);
   } else {
-    description.appendChild(safeText("p", "", "该商品暂未提供详细说明，请以商品名称、分类及商品说明为准。"));
+    description.appendChild(safeText("p", "", "上游暂未提供该商品的详细说明。"));
   }
   const detailInfo = document.createElement("section");
   detailInfo.className = "product-detail-info";
@@ -841,9 +841,10 @@ function renderProductSubpage() {
     const detail = result.item;
     title.textContent = cleanProductTitle(detail.name || item.name);
     category.textContent = String(detail.category || item.category || "数字商品");
-    const hasDescription = renderSupplierDescription(description, detail.description_html);
+    const detailDescription = detail.description_html || detail.description || detail.description_zh || detail.summary || item.description || item.description_zh || item.summary || "";
+    const hasDescription = renderSupplierDescription(description, detailDescription);
     if (!hasDescription) {
-      description.textContent = "该商品暂未提供详细文字说明，请以商品名称、分类及商品说明为准。";
+      description.textContent = "上游暂未提供该商品的详细说明。";
     }
     const verified = detail.price_verified === true;
     price.textContent = verified ? formatPrice(detail.price_cny) : "价格待核验";
