@@ -110,7 +110,10 @@ body > header .account-subnav a[aria-current="page"]{background:#edf5ff!importan
     <div class="profile-field"><label for="currentPassword">当前密码</label><input id="currentPassword" type="password" autocomplete="current-password"></div>
     <div class="profile-field"><label for="newPassword">新密码</label><input id="newPassword" type="password" autocomplete="new-password"></div>
     <div class="profile-field"><label for="confirmPassword">确认新密码</label><input id="confirmPassword" type="password" autocomplete="new-password"></div>
-    <button class="profile-save secondary-save" id="changePassword" type="button">修改密码</button>
+    <div class="profile-field"><label for="passwordCode">邮箱验证码</label><input id="passwordCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="请输入绑定邮箱收到的 6 位验证码"></div>
+    <p class="profile-section-desc">先验证当前密码获取邮箱验证码。验证码 5 分钟有效，60 秒后可重新发送，最多验证 5 次。</p>
+    <button class="profile-save secondary-save" id="sendPasswordCode" type="button">发送验证码到绑定邮箱</button>
+    <button class="profile-save secondary-save" id="changePassword" type="button">验证并修改密码</button>
     <p class="profile-message" id="passwordMessage" role="status" aria-live="polite"></p>
   </div>
   <p class="profile-message" id="profileMessage" role="status" aria-live="polite"></p>
