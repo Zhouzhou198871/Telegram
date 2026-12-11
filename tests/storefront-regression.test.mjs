@@ -407,3 +407,11 @@ test("order detail continues polling while a payment order is being created", ()
 test("balance-purchase pending states are not mislabeled as unpaid third-party orders", () => {
   assert.ok(read("orders.js").includes('v==="pending"&&method==="账户余额"?"处理中"'));
 });
+
+
+test("modified storefront and order scripts receive new cache-busting versions", () => {
+  assert.match(read("shop.html"), /script\\.js\\?v=supplier-detail-qingtianpay-20261211-v22/);
+  assert.match(read("api/index.js"), /script\\.js\\?v=supplier-detail-qingtianpay-20261211-v22/);
+  assert.match(read("orders.html"), /orders\\.js\\?v=orders-public-ready-20261211-v3/);
+  assert.match(read("order-detail.html"), /order-detail\\.js\\?v=payment-order-detail-20261211-v3/);
+});
