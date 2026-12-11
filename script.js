@@ -468,7 +468,7 @@ function drawFilteredProducts() {
     const card = document.createElement("article");
     card.className = "product-card shop-product-card";
     card.tabIndex = 0;
-    card.setAttribute("role", "button");
+    card.setAttribute("role", "group");
     card.setAttribute("aria-label", "查看商品详情：" + cleanProductTitle(item.name));
     card.addEventListener("click", event => {
       if (event.target.closest("button,a,input,select,textarea")) return;
@@ -613,12 +613,13 @@ function openProductDetailModal(item) {
     modal.className = "product-detail-modal";
     modal.hidden = true;
     modal.addEventListener("click", event => {
-      if (event.target === modal) modal.hidden = true;
+      if (event.target === modal) { modal.hidden = true; if (modal._escapeHandler) { document.removeEventListener("keydown", modal._escapeHandler); modal._escapeHandler = null; } }
     });
     document.body.appendChild(modal);
   }
   const closeModal = () => {
     modal.hidden = true;
+    if (modal._escapeHandler) { document.removeEventListener("keydown", modal._escapeHandler); modal._escapeHandler = null; }
     if (modal._returnFocus && typeof modal._returnFocus.focus === "function") modal._returnFocus.focus();
   };
   modal._returnFocus = document.activeElement;
@@ -693,13 +694,11 @@ function openProductDetailModal(item) {
   modal.replaceChildren(card);
   modal.hidden = false;
   close.focus();
-  const onEscape = event => {
-    if (event.key === "Escape" && !modal.hidden) {
-      closeModal();
-      document.removeEventListener("keydown", onEscape);
-    }
+  if (modal._escapeHandler) document.removeEventListener("keydown", modal._escapeHandler);
+  modal._escapeHandler = event => {
+    if (event.key === "Escape" && !modal.hidden) closeModal();
   };
-  document.addEventListener("keydown", onEscape);
+  document.addEventListener("keydown", modal._escapeHandler);
 }
 
 function openProductSubpage(productId, view = "product") {
