@@ -1996,7 +1996,7 @@ async function adminLegacyProxy(request, env) {
 
 async function adminCredit(request, env) {
   const auth=await adminAuthorize(request,env,"finance.manage");
-  const keyAuthorized=!!env.ADMIN_API_KEY&&request.headers.get("X-Admin-Key")===env.ADMIN_API_KEY;
+  const keyAuthorized=!!env.ADMIN_API_KEY&&constantTimeStringEqual(request.headers.get("X-Admin-Key")||"",env.ADMIN_API_KEY);
   if(auth.error&&!keyAuthorized)return auth.error;
   let body;
   try { body = await request.json(); } catch { return reply(request, env, { ok: false, error: "invalid_json" }, 400); }
