@@ -555,7 +555,7 @@ function renderProducts(items, options = {}) {
     select.add(new Option(label, category));
   }
   if (categories.includes(current)) select.value = current;
-  drawFilteredProducts();
+  if (!options.preserveMarkup) drawFilteredProducts();
   updateShopHeading();
 }
 
@@ -1039,9 +1039,32 @@ function initShop() {
     }
   });
   const initialCatalog = Array.isArray(window.__QINGTIAN_INITIAL_PRODUCTS__) ? window.__QINGTIAN_INITIAL_PRODUCTS__ : null;
-  if (initialCatalog && initialCatalog.length) renderProducts(initialCatalog, { verified: true });
-  else readCachedProducts();
-  loadProducts();
+  if (initialCatalog && initialCatalog.length) {
+    const grid = $("productGrid");
+    if (grid && !grid.dataset.serverDetailHandler) {
+      grid.dataset.serverDetailHandler = "true";
+      grid.addEventListener("click", event => {
+        const card = event.target.closest('.shop-product-card[data-server-rendered="true"]');
+        if (!card || !grid.contains(card)) return;
+        const item = allProducts.find(product => String(product.product_id) === card.dataset.productId);
+        if (!item) return;
+        if (event.target.closest(".buy-button")) { openProductDetailModal(item); return; }
+        if (event.target.closest("a,input,select,textarea,button")) return;
+        openProductDetailModal(item);
+      });
+      grid.addEventListener("keydown", event => {
+        const card = event.target.closest('.shop-product-card[data-server-rendered="true"]');
+        if (!card || !grid.contains(card) || !["Enter"," "].includes(event.key)) return;
+        event.preventDefault();
+        const item = allProducts.find(product => String(product.product_id) === card.dataset.productId);
+        if (item) openProductDetailModal(item);
+      });
+    }
+    renderProducts(initialCatalog, { verified: true, preserveMarkup: true });
+  } else {
+    readCachedProducts();
+    loadProducts();
+  }
   loadUser().catch(error => {
     // Do not block public catalog requests when account-profile hydration is unavailable.
     const code=String(error?.message||"");
