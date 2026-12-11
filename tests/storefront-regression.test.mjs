@@ -26,7 +26,7 @@ test("legacy product popup code must not return", () => {
 test("detail page hydrates only from the requested supplier SKU", () => {
   assert.match(script, /\/api\/product-detail\?id=/);
   assert.match(script, /String\(result\.item\.product_id \|\| ""\) !== requestedProductId/);
-  assert.match(script, /renderSupplierDescription\(description, detail\.description_html\)/);
+  assert.match(script, /const detailDescription = detail\.description_html \|\| detail\.description \|\| detail\.description_zh \|\| detail\.summary \|\| item\.description \|\| item\.description_zh \|\| item\.summary \|\| ""/);\n  assert.match(script, /renderSupplierDescription\(description, detailDescription\)/);\n  assert.match(script, /上游暂未提供该商品的详细说明/);
   assert.match(script, /setInfo\("库存状态"/);
   assert.doesNotMatch(script, /库存数量|setInfo\("库存数量"/);
   assert.match(script, /setInfo\("单次购买限制"/);
