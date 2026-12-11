@@ -1208,7 +1208,8 @@ async function userProductPayments(request, env, orderId = "") {
       } catch {}
     }
   }
-  return reply(request,env,{ok:true,order:{order_id:String(order.order_id),product_id:String(order.product_id),amount_cny:Number(order.amount_cny).toFixed(2),payment_method:String(order.payment_method||"ALIPAY"),status:String(order.status),checkout_url:order.checkout_url||null,qr_image_url:order.qr_image_url||null,qr_content:order.qr_content||null,payment_amount_usdt:order.payment_amount_usdt||null,payment_rate:order.payment_rate||null,payment_address:order.payment_address||null,error_code:order.error_code||null,content}});
+  const productInfo=await env.DB.prepare("SELECT name FROM shop_catalog WHERE product_id=?").bind(order.product_id).first();
+  return reply(request,env,{ok:true,order:{order_id:String(order.order_id),product_id:String(order.product_id),product_name:String(productInfo?.name||order.product_id||"数字商品"),amount_cny:Number(order.amount_cny).toFixed(2),payment_method:String(order.payment_method||"ALIPAY"),status:String(order.status),created_at:Number(order.created_at||0),updated_at:Number(order.updated_at||0),paid_at:order.paid_at?Number(order.paid_at):null,trade_no:order.trade_no||null,checkout_url:order.checkout_url||null,qr_image_url:order.qr_image_url||null,qr_content:order.qr_content||null,payment_amount_usdt:order.payment_amount_usdt||null,payment_rate:order.payment_rate||null,payment_address:order.payment_address||null,error_code:order.error_code||null,content}});
 }
 
 async function userRechargeOrders(request, env) {
