@@ -24,6 +24,7 @@
     $("accountLabel").textContent=usdt?"USDT（TRC20）收款地址":"支付宝账号";
     $("account").placeholder=usdt?"填写以 T 开头的 TRC20 地址":"填写支付宝账号（手机号或邮箱）";
     $("nameLabel").textContent=usdt?"收款人备注（选填）":"收款人姓名";
+    $("holder").placeholder=usdt?"可填写收款备注（选填）":"填写支付宝收款人姓名";
     $("holder").required=!usdt;
     $("methodHint").textContent=usdt
       ?"请确认使用 TRON（TRC20）网络，并逐位核对收款地址；网络或地址填写错误可能造成资产损失。"
@@ -56,7 +57,9 @@
     }finally{loading=false;updateSubmitState();}
   }
   document.querySelectorAll("[data-method]").forEach(button=>button.addEventListener("click",()=>{
-    method=button.dataset.method;
+    const nextMethod=button.dataset.method;
+    if(nextMethod!==method){$("account").value="";$("holder").value="";msg("已切换收款方式，请重新填写对应的收款信息。");}
+    method=nextMethod;
     document.querySelectorAll("[data-method]").forEach(item=>item.setAttribute("aria-pressed",String(item===button)));
     methodUI();
   }));
