@@ -164,7 +164,7 @@ test("referral page shows detailed 5 percent rewards with eight rows per page", 
   assert.match(html,/好友 ID/);
   assert.match(html,/消费金额/);
   assert.match(html,/比例/);
-  assert.match(script,/pageSize|const limit = 8/);
+  assert.match(read("worker.js"),/const limit = 8/);
   assert.match(script,/api\/user\/referrals\?page=/);
 });
 
