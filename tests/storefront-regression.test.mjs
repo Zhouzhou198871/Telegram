@@ -350,7 +350,7 @@ test("storefront payment orders expire after 120 seconds across the provider and
   assert.match(paymentWorker,/payment_received_after_expiry/);
   assert.match(paymentWorker,/deadline<=Math\.floor\(Date\.now\(\)\/1000\)/);
   assert.match(paymentWorker,/recharge\.payment_expires_at/);
-  assert.match(paymentWorker,/UPDATE recharge_orders SET status='expired',paid_at/);
+  assert.match(paymentWorker,/UPDATE recharge_orders SET status='expired',error_code='payment_received_after_expiry',paid_at/);
   assert.match(paymentWorker,/payment_expires_at INTEGER/);
   assert.match(paymentWorker,/payment_expires_at:Number\(order\.payment_expires_at\|\|0\)/);
   assert.match(paymentPage,/支付剩余时间/);
