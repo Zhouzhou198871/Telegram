@@ -91,7 +91,7 @@
     email.addEventListener("input", () => email.classList.remove("invalid"));
     password.addEventListener("input", () => password.classList.remove("invalid"));
     code.addEventListener("input", () => {
-      code.value = code.value.replace(/\\D/g, "").slice(0, 6);
+      code.value = code.value.replace(/\D/g, "").slice(0, 6);
       code.classList.remove("invalid");
     });
 
