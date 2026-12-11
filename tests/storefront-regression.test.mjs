@@ -226,3 +226,9 @@ test("profile recharge history distinguishes Alipay payment from USDT verificati
   assert.match(profile, /failed:"支付失败"/);
   assert.ok(profile.includes('?"USDT（TRC20）":"支付宝"'));
 });
+
+test("withdrawal form resets recipient details when payment method changes", () => {
+  const withdrawal = read("withdraw.js");
+  assert.match(withdrawal, /holder\.placeholder=usdt\?"可填写收款备注（选填）":"填写支付宝收款人姓名"/);
+  assert.match(withdrawal, /if\(nextMethod!==method\)\{\$\("account"\)\.value="";\$\("holder"\)\.value="";/);
+});
