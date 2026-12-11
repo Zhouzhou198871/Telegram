@@ -497,19 +497,17 @@ async function renderStorefront(res) {
   let html = await readFile(fileUrl, "utf8");
   try {
     const db=getSql();
-    const freshness=await db.unsafe("SELECT MAX(updated_at) AS latest FROM shop_catalog WHERE is_local_inventory=false");
-    const latest=Number(freshness[0]?.latest||0);
+    const rows=await db.unsafe("WITH catalog_state AS (SELECT MAX(updated_at) AS latest FROM shop_catalog WHERE is_local_inventory=false) SELECT product_id,name,category_name,price_cny,price_usdt,stock,is_on_sale,is_local_inventory,purchasable,updated_at,source->>'Icon' AS icon,source->>'IsHot' AS is_hot,source->>'IsRecommend' AS is_recommend,COALESCE(source->>'ImageUrl',source->>'ImageURL',source->>'Image',source->>'image_url','') AS image_url,COALESCE(source->>'Description',source->>'DescriptionZh',source->>'Desc',source->>'Summary',source->>'Content',source->>'description','') AS description,catalog_state.latest AS catalog_latest FROM shop_catalog CROSS JOIN catalog_state WHERE is_on_sale=true");
+    const latest=Number(rows[0]?.catalog_latest||0);
     const fresh=latest>0 && Math.floor(Date.now()/1000)-latest<=180;
-    const rows=await db.unsafe("SELECT product_id,name,category_name,price_cny,price_usdt,stock,is_on_sale,is_local_inventory,purchasable,source,updated_at FROM shop_catalog WHERE is_on_sale=true");
-    rows.sort((a,b)=>storefrontPopularityScore(b.name,b.source?.Icon,b.source)-storefrontPopularityScore(a.name,a.source?.Icon,a.source) || Number(b.updated_at||0)-Number(a.updated_at||0) || String(a.name||"").localeCompare(String(b.name||"")));
+    rows.sort((a,b)=>storefrontPopularityScore(b.name,b.icon,{IsHot:b.is_hot,IsRecommend:b.is_recommend})-storefrontPopularityScore(a.name,a.icon,{IsHot:a.is_hot,IsRecommend:a.is_recommend}) || Number(b.updated_at||0)-Number(a.updated_at||0) || String(a.name||"").localeCompare(String(b.name||"")));
     const products=rows.map(row=>{
-      const source=row.source&&typeof row.source==="object"?row.source:{};
       return {product_id:String(row.product_id),name:String(row.name||""),category:String(row.category_name||"其他商品"),
         price_cny:Number(row.price_cny)*2,price_verified:fresh,stock:Number(row.stock||0),
-        purchasable:Boolean(row.purchasable)&&(Boolean(row.is_local_inventory)||fresh),icon:String(source.Icon||""),
-        image_url:String(source.ImageUrl||source.ImageURL||source.Image||source.image_url||""),
-        icon_url:storefrontIconUrl(source.Icon,row.name),
-        description:String(source.Description||source.DescriptionZh||source.Desc||source.Summary||source.Content||source.description||"")};
+        purchasable:Boolean(row.purchasable)&&(Boolean(row.is_local_inventory)||fresh),icon:String(row.icon||""),
+        image_url:String(row.image_url||""),
+        icon_url:storefrontIconUrl(row.icon,row.name),
+        description:String(row.description||"")};
     });
     const cards=products.map(item=>{
       const title=storefrontTitle(item.name),desc=storefrontDescription(item.description||item.name);
