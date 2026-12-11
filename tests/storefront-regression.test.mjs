@@ -346,10 +346,14 @@ test("third-party product payment amount exactly matches the displayed retail CN
 test("storefront payment orders expire after 120 seconds across the provider and both payment UIs", () => {
   const paymentWorker=read("worker.js"), paymentPage=read("script.js"), recharge=read("recharge.js");
   assert.match(paymentWorker,/expires_in_seconds:120/);
+  assert.match(paymentWorker,/requestStartedAt\+120/);
+  assert.match(paymentWorker,/payment_received_after_expiry/);
+  assert.match(paymentWorker,/deadline<=Math\.floor\(Date\.now\(\)\/1000\)/);
   assert.match(paymentWorker,/payment_expires_at INTEGER/);
   assert.match(paymentWorker,/payment_expires_at:Number\(order\.payment_expires_at\|\|0\)/);
   assert.match(paymentPage,/支付剩余时间/);
-  assert.match(paymentPage,/支付已超时，收款码已失效/);
+  assert.match(paymentPage,/支付已超时，订单已作废/);
+  assert.match(paymentPage,/超时订单自动作废/);
   assert.match(recharge,/支付剩余时间/);
   assert.match(recharge,/支付订单已超时，收款码和收银台入口已关闭/);
 });
