@@ -352,6 +352,7 @@ async function handleInternal(method, url, headers, rawBody, db) {
     try { data = JSON.parse(rawBody.toString("utf8") || "{}"); } catch { return {status:400,body:{ok:false,error:"invalid_json"}}; }
     const email = String(data.email || "").trim();
     const code = String(data.code || "").trim();
+    const purpose = data.purpose === "password_change" ? "password_change" : "login";
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !/^\d{6}$/.test(code)) return {status:400,body:{ok:false,error:"invalid_email_or_code"}};
     const port = Number(process.env.SMTP_PORT || 465);
     const transport = nodemailer.createTransport({
@@ -366,8 +367,8 @@ async function handleInternal(method, url, headers, rawBody, db) {
     await transport.sendMail({
       from: process.env.SMTP_FROM || process.env.SMTP_USER,
       to: email,
-      subject: "晴天商城登录验证码",
-      text: "您的晴天商城验证码是：" + code + "\n\n验证码 5 分钟内有效，请勿向任何人透露。"
+      subject: purpose === "password_change" ? "晴天商城修改密码验证码" : "晴天商城登录验证码",
+      text: (purpose === "password_change" ? "您正在修改晴天商城账户密码，验证码是：" : "您的晴天商城登录验证码是：") + code + "\n\n验证码 5 分钟内有效，请勿向任何人透露。"
     });
     return {status:200,body:{ok:true}};
   }
