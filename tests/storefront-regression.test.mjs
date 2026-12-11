@@ -432,3 +432,15 @@ test("supplier fulfillment atomically claims an order before calling the supplie
   assert.doesNotMatch(source,/INSERT INTO shop_supplier_orders\(order_id,user_id,status,created_at,updated_at\)VALUES\(\$1,\$2,'processing',\$3,\$3\)"/);
   assert.ok(source.indexOf("if (!claimed.length)") < source.indexOf('fetch("http://167.253.96.220:8001/api/buy"'));
 });
+
+
+test("Alipay callback payment timestamps are interpreted in GMT+8, independent of the server timezone", () => {
+  const match=worker.match(/function alipayPaidAtUnix\(value,fallback\) \{[\s\S]*?\n\}/);
+  assert.ok(match,"Alipay-specific timestamp parser must exist");
+  const parse=new Function(match[0]+"; return alipayPaidAtUnix;")();
+  const actual=parse("2026-12-11 14:00:00",0);
+  const expected=Math.floor(Date.parse("2026-12-11T14:00:00+08:00")/1000);
+  assert.equal(actual,expected);
+  const callback=worker.slice(worker.indexOf("async function alipayNotify("),worker.indexOf("async function reconcileQingtianPayRecharge("));
+  assert.ok(callback.includes("alipayPaidAtUnix(p.gmt_payment||p.notify_time,now)"));
+});
