@@ -485,22 +485,56 @@ async function productDetail(request, env) {
   }
   try {
     const row = await env.DB.prepare(
-      "SELECT product_id,supplier_product_id,name,category_name,price_cny,price_usdt,stock,is_on_sale,purchasable,is_local_inventory,updated_at FROM shop_catalog WHERE product_id=? LIMIT 1"
+      "SELECT product_id,supplier_product_id,name,category_name,price_cny,price_usdt,stock,is_on_sale,purchasable,is_local_inventory,updated_at,source->'detail_cache' AS detail_cache FROM shop_catalog WHERE product_id=? LIMIT 1"
     ).bind(productId).first();
     if (!row) return reply(request, env, { ok: false, error: "product_not_found" }, 404);
+
     let detail = {};
-    if (!row.is_local_inventory) {
-      const upstream = await fetch(
-        "https://pay-api.lynli.me:8443/catalog/product?id=" + encodeURIComponent(row.supplier_product_id || productId),
-        { headers: { "Accept": "application/json" }, signal: AbortSignal.timeout(15000) }
-      );
-      if (!upstream.ok) throw new Error("supplier_detail_http_" + upstream.status);
-      const payload = await upstream.json();
-      if (Number(payload?.Code) !== 200 || !payload?.Data || typeof payload.Data !== "object") {
-        throw new Error("supplier_detail_invalid");
-      }
-      detail = payload.Data;
+    let detailCached = false;
+    let cachedDetail = row.detail_cache || null;
+    if (typeof cachedDetail === "string") {
+      try { cachedDetail = JSON.parse(cachedDetail); } catch { cachedDetail = null; }
     }
+    if (cachedDetail && typeof cachedDetail === "object" && !Array.isArray(cachedDetail)) {
+      detail = cachedDetail;
+      detailCached = true;
+    } else if (!row.is_local_inventory) {
+      const supplierUrl = "https://pay-api.lynli.me:8443/catalog/product?id=" +
+        encodeURIComponent(row.supplier_product_id || productId);
+      let lastError = null;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          const upstream = await fetch(supplierUrl, {
+            headers: { "Accept": "application/json" },
+            signal: AbortSignal.timeout(15000)
+          });
+          if (!upstream.ok) throw new Error("supplier_detail_http_" + upstream.status);
+          const payload = await upstream.json();
+          if (Number(payload?.Code) !== 200 || !payload?.Data || typeof payload.Data !== "object") {
+            throw new Error("supplier_detail_invalid");
+          }
+          detail = payload.Data;
+          const cache = {
+            Name: String(detail.Name || row.name || ""),
+            CateName: String(detail.CateName || row.category_name || ""),
+            Description: String(detail.Description || ""),
+            Icon: String(detail.Icon || ""),
+            MinBuy: Number(detail.MinBuy || 0),
+            MaxBuy: Number(detail.MaxBuy || 0),
+            cached_at: Math.floor(Date.now() / 1000)
+          };
+          await env.DB.prepare(
+            "UPDATE shop_catalog SET source=COALESCE(source,'{}'::jsonb) || jsonb_build_object('detail_cache',$1::jsonb) WHERE product_id=$2"
+          ).bind(JSON.stringify(cache), productId).run().catch(() => null);
+          break;
+        } catch (error) {
+          lastError = error;
+          if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 800));
+        }
+      }
+      if (!detail.Name && !detail.Description && lastError) throw lastError;
+    }
+
     const catalogUpdatedAt = Number(row.updated_at || 0);
     const catalogStale = !catalogUpdatedAt || Math.floor(Date.now()/1000) - catalogUpdatedAt > 2400;
     const basePrice = Number(row.price_cny || 0);
@@ -519,6 +553,7 @@ async function productDetail(request, env) {
         price_verified: Boolean(row.is_local_inventory) || !catalogStale,
         min_buy: Number(detail.MinBuy || 0),
         max_buy: Number(detail.MaxBuy || 0),
+        detail_cached: detailCached,
         updated_at: catalogUpdatedAt
       }
     });
