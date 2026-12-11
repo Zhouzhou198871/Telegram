@@ -11,6 +11,11 @@
       headers: { Accept:"application/json", "Content-Type":"application/json", Authorization:"Bearer " + token(), ...(options.headers || {}) }
     });
     const data = await response.json().catch(() => ({}));
+    if (response.status === 401 || ["auth_required","invalid_token","token_expired","token_revoked"].includes(data.error)) {
+      localStorage.removeItem(TOKEN_KEY);
+      location.replace("./auth.html");
+      throw new Error("auth_required");
+    }
     if (!response.ok || data.ok === false) {
       const error = new Error(data.error || "request_failed");
       error.status = response.status;
