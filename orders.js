@@ -13,7 +13,7 @@
     if(!r.ok||d.ok===false)throw Error(d.error||"request_failed");return d;
   }
   const status=(v,method)=>String(v||"").toLowerCase()==="pending"&&method==="账户余额"?"处理中":(labels[String(v||"").toLowerCase()]||"状态更新中");
-  const statusClass=v=>({delivered:"status-completed",refunded:"status-refunded",failed:"status-failed"})[String(v||"").toLowerCase()]||"status-pending";
+  const statusClass=v=>({delivered:"status-completed",refunded:"status-refunded",failed:"status-failed",expired:"status-failed",delivery_failed:"status-failed"})[String(v||"").toLowerCase()]||"status-pending";
   function render(){
     const root=$("ordersList");root.replaceChildren();$("ordersCount").textContent=String(state.total);
     if(!state.rows.length){root.append(node("div","orders-state","目前还没有订单。选购商品并成功提交后，订单记录会显示在这里。"));$("ordersPagination").replaceChildren();return;}
