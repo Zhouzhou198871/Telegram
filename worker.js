@@ -1004,6 +1004,7 @@ function qingtianUsdtAmount(cnyAmount,rate) {
   return (rounded/100n).toString()+"."+String(rounded%100n).padStart(2,"0");
 }
 async function createQingtianPayOrder(env, orderNo, amount, subject, buyerRef, paymentMethod="ALIPAY") {
+  const requestStartedAt=Math.floor(Date.now()/1000);
   const amountNumber=Number(amount);
   if(!Number.isFinite(amountNumber)||amountNumber<1||amountNumber>1000) throw new Error("qingtianpay_amount_out_of_range");
   const method=paymentMethod==="USDT_TRC20"?"usdt":paymentMethod==="ALIPAY_WAP"?"alipay_wap":"alipay_qr";
@@ -1015,8 +1016,9 @@ async function createQingtianPayOrder(env, orderNo, amount, subject, buyerRef, p
   const order=remote.order||remote.data?.order||remote.data||remote;
   const paymentOrderNo=String(order.order_no||"").trim();
   if(!paymentOrderNo) throw new Error("qingtianpay_order_response_invalid");
-  const paymentExpiresAt=Number(order.expires_at_unix||0);
-  if(!Number.isSafeInteger(paymentExpiresAt)||paymentExpiresAt<=Math.floor(Date.now()/1000)) throw new Error("qingtianpay_expiry_missing");
+  const providerExpiresAt=Number(order.expires_at_unix||0);
+  if(!Number.isSafeInteger(providerExpiresAt)||providerExpiresAt<=Math.floor(Date.now()/1000)) throw new Error("qingtianpay_expiry_missing");
+  const paymentExpiresAt=Math.min(providerExpiresAt,requestStartedAt+120);
   const checkoutUrl=String(order.pay_url||order.checkout_url||"").trim();
   const qrContent=String(order.qr_content||"").trim();
   const qrImageUrl=String(order.qr_image_url||order.qr||order.qr_url||"").trim() ||
@@ -1067,15 +1069,25 @@ async function deliverPaidProductOrder(env, orderId) {
   }
   return await env.DB.prepare("SELECT * FROM product_payment_orders WHERE order_id=?").bind(orderId).first();
 }
+function qingtianPaidAtUnix(value,fallback) {
+  if(value===null||value===undefined||value==="") return fallback;
+  if(typeof value==="number"||/^\\d+(?:\\.\\d+)?$/.test(String(value))) { const n=Number(value); return Math.floor(n>100000000000?n/1000:n); }
+  const parsed=Date.parse(String(value)); return Number.isFinite(parsed)?Math.floor(parsed/1000):fallback;
+}
 async function reconcileProductPayment(env, order) {
   if (!order || order.status!=="pending" || !order.qingtianpay_order_no) return order;
+  const deadline=Number(order.payment_expires_at||Number(order.created_at||0)+120);
   try {
     const remote=await qingtianPayApi(env,"/api/v1/orders/"+encodeURIComponent(String(order.qingtianpay_order_no)));
     const payment=remote.order||remote.data?.order||remote.data||remote;
     const status=String(payment.status||"").toLowerCase(),now=Math.floor(Date.now()/1000);
     if(status==="paid") {
-      await env.DB.prepare("UPDATE product_payment_orders SET status='paid',trade_no=COALESCE(?,trade_no),paid_at=?,updated_at=? WHERE order_id=? AND status='pending'")
-        .bind(payment.trade_no?String(payment.trade_no):null,now,now,order.order_id).run();
+      const paidAt=qingtianPaidAtUnix(payment.paid_at_unix||payment.paid_at,now);
+      if(paidAt>deadline) {
+        await env.DB.prepare("UPDATE product_payment_orders SET status='expired',error_code='payment_received_after_expiry',trade_no=COALESCE(?,trade_no),paid_at=?,updated_at=? WHERE order_id=? AND status='pending'").bind(payment.trade_no?String(payment.trade_no):null,paidAt,now,order.order_id).run();
+        return await env.DB.prepare("SELECT * FROM product_payment_orders WHERE order_id=?").bind(order.order_id).first();
+      }
+      await env.DB.prepare("UPDATE product_payment_orders SET status='paid',trade_no=COALESCE(?,trade_no),paid_at=?,updated_at=? WHERE order_id=? AND status='pending'").bind(payment.trade_no?String(payment.trade_no):null,paidAt,now,order.order_id).run();
       return await deliverPaidProductOrder(env,order.order_id);
     }
     if(["closed","expired","cancelled"].includes(status)) {
@@ -1083,6 +1095,10 @@ async function reconcileProductPayment(env, order) {
       return await env.DB.prepare("SELECT * FROM product_payment_orders WHERE order_id=?").bind(order.order_id).first();
     }
   } catch {}
+  if(order.status==="pending"&&deadline<=Math.floor(Date.now()/1000)) {
+    await env.DB.prepare("UPDATE product_payment_orders SET status='expired',error_code='payment_order_expired',updated_at=? WHERE order_id=? AND status='pending'").bind(Math.floor(Date.now()/1000),order.order_id).run();
+    return await env.DB.prepare("SELECT * FROM product_payment_orders WHERE order_id=?").bind(order.order_id).first();
+  }
   return order;
 }
 
@@ -1469,11 +1485,17 @@ async function qingtianPayWebhook(request,env) {
     }
     return reply(request,env,{ok:true,credited:true,order_id:recharge.order_id});
   }
-  const product=await env.DB.prepare("SELECT order_id,amount_cny,status FROM product_payment_orders WHERE qingtianpay_order_no=?").bind(paymentOrderNo).first();
+  const product=await env.DB.prepare("SELECT order_id,amount_cny,status,payment_expires_at,created_at FROM product_payment_orders WHERE qingtianpay_order_no=?").bind(paymentOrderNo).first();
   if(product) {
     if(Math.round(Number(product.amount_cny)*100)!==amountMinor) return reply(request,env,{ok:false,error:"payment_amount_mismatch"},409);
     if(["paid","processing","pending_delivery","delivered","delivery_failed"].includes(String(product.status))) return reply(request,env,{ok:true,already_paid:true});
-    const changed=await env.DB.prepare("UPDATE product_payment_orders SET status='paid',trade_no=COALESCE(?,trade_no),paid_at=?,updated_at=? WHERE order_id=? AND status='pending' RETURNING order_id").bind(body.trade_no?String(body.trade_no):null,now,now,product.order_id).first();
+    if(["expired","failed"].includes(String(product.status))) return reply(request,env,{ok:true,expired:true,order_id:product.order_id});
+    const paidAt=qingtianPaidAtUnix(body.paid_at,now),deadline=Number(product.payment_expires_at||Number(product.created_at||0)+120);
+    if(paidAt>deadline) {
+      await env.DB.prepare("UPDATE product_payment_orders SET status='expired',error_code='payment_received_after_expiry',trade_no=COALESCE(?,trade_no),paid_at=?,updated_at=? WHERE order_id=? AND status='pending'").bind(body.trade_no?String(body.trade_no):null,paidAt,now,product.order_id).run();
+      return reply(request,env,{ok:true,expired:true,order_id:product.order_id});
+    }
+    const changed=await env.DB.prepare("UPDATE product_payment_orders SET status='paid',trade_no=COALESCE(?,trade_no),paid_at=?,updated_at=? WHERE order_id=? AND status='pending' RETURNING order_id").bind(body.trade_no?String(body.trade_no):null,paidAt,now,product.order_id).first();
     if(!changed) return reply(request,env,{ok:false,error:"product_order_not_pending"},409);
     await deliverPaidProductOrder(env,product.order_id);
     return reply(request,env,{ok:true,paid:true,order_id:product.order_id});
