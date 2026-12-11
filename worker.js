@@ -436,8 +436,7 @@ async function userReferrals(request, env) {
 
 async function products(request, env) {
   try {
-    // The dedicated read-only catalog sync service publishes a validated full
-    // snapshot every minute. Use that snapshot's timestamp as the freshness
+    // The scheduled catalog sync publishes a validated full snapshot every 30 minutes. Use that snapshot's timestamp as the freshness
     // source; do not make every signed-in visitor trigger a second upstream sync.
     // Purchases still recheck the exact live supplier SKU, stock and CNY price
     // in the internal buy handler before any upstream purchase is submitted.
@@ -445,7 +444,7 @@ async function products(request, env) {
       "SELECT COALESCE(MAX(updated_at),0) AS catalog_updated_at FROM shop_catalog WHERE is_local_inventory=FALSE"
     ).first();
     const catalogUpdatedAt = Number(state?.catalog_updated_at || 0);
-    const catalogStale = !catalogUpdatedAt || Math.floor(Date.now()/1000) - catalogUpdatedAt > 180;
+    const catalogStale = !catalogUpdatedAt || Math.floor(Date.now()/1000) - catalogUpdatedAt > 2400;
     const result = await env.DB.prepare(
       "SELECT product_id,supplier_product_id,name,category_name,source->>'Icon' AS icon,source->>'IsHot' AS is_hot,source->>'IsRecommend' AS is_recommend,COALESCE(source->>'Description',source->>'Desc',source->>'Summary',source->>'Content','') AS description,price_usdt,price_cny,stock,is_local_inventory,purchasable FROM shop_catalog WHERE is_on_sale=TRUE ORDER BY category_id,name"
     ).all();
@@ -548,7 +547,7 @@ async function buy(request, env) {
   if (!product || !product.is_on_sale || Number(product.stock || 0) < 1) {
     return reply(request, env, { ok: false, error: "product_unavailable" }, 409);
   }
-  if (!product.is_local_inventory && Math.floor(Date.now()/1000) - Number(product.updated_at || 0) > 180) {
+  if (!product.is_local_inventory && Math.floor(Date.now()/1000) - Number(product.updated_at || 0) > 2400) {
     return reply(request, env, { ok: false, error: "catalog_stale", message: "商品价格和库存正在同步，请稍后重试。" }, 409);
   }
   if (!product.purchasable) return reply(request, env, { ok: false, error: "product_not_enabled_for_purchase" }, 409);
@@ -911,7 +910,7 @@ async function userProductPayments(request, env, orderId = "") {
     if(!productId||productId.length>100) return reply(request,env,{ok:false,error:"invalid_product"},400);
     const product=await env.DB.prepare("SELECT product_id,supplier_product_id,name,price_cny,price_usdt,stock,is_on_sale,purchasable,is_local_inventory,updated_at FROM shop_catalog WHERE product_id=?").bind(productId).first();
     if(!product||!product.is_on_sale||Number(product.stock||0)<1||!product.purchasable) return reply(request,env,{ok:false,error:"product_unavailable"},409);
-    if(!product.is_local_inventory&&Math.floor(Date.now()/1000)-Number(product.updated_at||0)>180) return reply(request,env,{ok:false,error:"catalog_stale"},409);
+    if(!product.is_local_inventory&&Math.floor(Date.now()/1000)-Number(product.updated_at||0)>2400) return reply(request,env,{ok:false,error:"catalog_stale"},409);
     const supplierCny=Number(product.price_cny),amountCny=(supplierCny*2).toFixed(2);
     if(!Number.isFinite(supplierCny)||supplierCny<=0||Number(amountCny)<=0) return reply(request,env,{ok:false,error:"invalid_product_price"},503);
     const orderId=crypto.randomUUID(),now=Math.floor(Date.now()/1000);
