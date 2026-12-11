@@ -199,7 +199,8 @@ test("recharge minimum is ¥10 and the 5 percent bonus is proportional on the fu
   assert.match(read("recharge.js"), /Math\.round\(cents \* 0\.05\) \/ 100/);
   assert.match(read("recharge.js"), /Number\(amount\) < 10/);
 });
-\ntest("account pages centralize expired-session handling and keep API key feedback accessible", () => {
+
+test("account pages centralize expired-session handling and keep API key feedback accessible", () => {
   const profilePage = read("profile.js");
   const workbenchPage = read("workbench.js");
   const workbenchHtml = read("workbench.html");
