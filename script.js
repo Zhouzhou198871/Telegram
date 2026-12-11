@@ -727,7 +727,7 @@ function renderProductSubpage() {
     for (const part of descriptionParts) list.appendChild(safeText("li", "", part));
     description.appendChild(list);
   } else {
-    description.appendChild(safeText("p", "", "该商品暂未提供详细说明，请以商品名称、分类及当前库存信息为准。"));
+    description.appendChild(safeText("p", "", "该商品暂未提供详细说明，请以商品名称、分类及商品说明为准。"));
   }
   const detailInfo = document.createElement("section");
   detailInfo.className = "product-detail-info";
@@ -742,7 +742,6 @@ function renderProductSubpage() {
   };
   addDetailInfo("商品编号", String(item.product_id || "—"));
   addDetailInfo("库存状态", item.purchasable === true ? "有货，可下单" : "暂不可购买");
-  addDetailInfo("库存数量", Number(item.stock || 0).toLocaleString("zh-CN"));
   addDetailInfo("单次购买限制", "正在读取上游限制…");
   const detailLoadStatus = safeText("p", "product-detail-load-status", "正在读取该商品的完整上游详情…");
   card.append(category, title, detailBadges, detailInfo, priceLabel, price, ...(detailPriceAvailable ? [] : [safeText("p", "product-price-status product-detail-price-status", "价格信息待核实，暂不支持下单")]), sku, descriptionTitle, description, detailLoadStatus);
@@ -828,7 +827,7 @@ function renderProductSubpage() {
     category.textContent = String(detail.category || item.category || "数字商品");
     const hasDescription = renderSupplierDescription(description, detail.description_html);
     if (!hasDescription) {
-      description.textContent = "该商品暂未提供详细文字说明，请以商品名称、分类及当前库存信息为准。";
+      description.textContent = "该商品暂未提供详细文字说明，请以商品名称、分类及商品说明为准。";
     }
     const verified = detail.price_verified === true;
     price.textContent = verified ? formatPrice(detail.price_cny) : "价格待核验";
@@ -843,7 +842,6 @@ function renderProductSubpage() {
       if (node) node.textContent = value;
     };
     setInfo("库存状态", detail.purchasable ? "有货，可下单" : "暂不可购买");
-    setInfo("库存数量", Number(detail.stock || 0).toLocaleString("zh-CN"));
     const min = Number(detail.min_buy || 0);
     const max = Number(detail.max_buy || 0);
     setInfo("单次购买限制", min || max ? (min || 1) + " – " + (max || "不限") + " 件" : "以实际下单页面为准");

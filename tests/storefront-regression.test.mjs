@@ -28,7 +28,7 @@ test("detail page hydrates only from the requested supplier SKU", () => {
   assert.match(script, /String\(result\.item\.product_id \|\| ""\) !== requestedProductId/);
   assert.match(script, /renderSupplierDescription\(description, detail\.description_html\)/);
   assert.match(script, /setInfo\("库存状态"/);
-  assert.match(script, /setInfo\("库存数量"/);
+  assert.doesNotMatch(script, /库存数量|setInfo\("库存数量"/);
   assert.match(script, /setInfo\("单次购买限制"/);
 });
 
