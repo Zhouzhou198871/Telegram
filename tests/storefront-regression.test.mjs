@@ -312,3 +312,17 @@ test("storefront payments use the dedicated Qingtian API for Alipay QR/WAP and U
   assert.match(rechargeHtml,/data-method="ALIPAY_WAP"/);
   assert.match(rechargeHtml,/data-method="USDT_TRC20"/);
 });
+
+
+test("paid third-party product orders redirect to a dedicated order detail with timestamps, amount and credentials", () => {
+  const paymentWorker=read("worker.js"), storefront=read("script.js"), detail=read("order-detail.js");
+  assert.match(paymentWorker,/product_name:String\(productInfo\?\.name/);
+  assert.match(paymentWorker,/created_at:Number\(order\.created_at/);
+  assert.match(paymentWorker,/paid_at:order\.paid_at\?Number\(order\.paid_at\)/);
+  assert.match(storefront,/window\.location\.assign\("\.\/order-detail\.html\?payment_order="/);
+  assert.match(detail,/q\.get\("payment_order"\)/);
+  assert.match(detail,/付款时间/);
+  assert.match(detail,/交付内容/);
+  assert.match(detail,/复制卡密/);
+  assert.match(detail,/api\/user\/product-payments\//);
+});
