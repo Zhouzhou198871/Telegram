@@ -3,7 +3,7 @@ import { storefrontIconUrl } from "../product-icons.js";
 import { readFile } from "node:fs/promises";
 import postgres from "postgres";
 import nodemailer from "nodemailer";
-import { createHash, createHmac, timingSafeEqual, createCipheriv, createDecipheriv, createPublicKey, verify as verifySignature } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual, createCipheriv, createDecipheriv, createPublicKey, pbkdf2Sync, verify as verifySignature } from "node:crypto";
 
 // Fixed server-side retail rule. Admin product editing cannot override upstream markup.
 const RETAIL_PRICE_MULTIPLIER = 2;
@@ -603,6 +603,48 @@ async function renderStorefront(res) {
 }
 
 
+let legacyAuthRateLimitSchemaReady = false;
+async function consumeLegacyAuthLimit(db, key, limit, windowSeconds) {
+  if (!legacyAuthRateLimitSchemaReady) {
+    await db.unsafe("CREATE TABLE IF NOT EXISTS qingtian_shop.auth_rate_limits (bucket_key TEXT PRIMARY KEY,window_started_at BIGINT NOT NULL,request_count INTEGER NOT NULL DEFAULT 0,updated_at BIGINT NOT NULL)");
+    const now = Math.floor(Date.now() / 1000);
+    await db.unsafe("DELETE FROM qingtian_shop.auth_rate_limits WHERE updated_at < $1", [now - 86400]).catch(() => {});
+    legacyAuthRateLimitSchemaReady = true;
+  }
+  const bucket = createHash("sha256").update("qingtian-legacy-auth|" + key).digest("hex");
+  const now = Math.floor(Date.now() / 1000);
+  const rows = await db.unsafe(
+    "INSERT INTO qingtian_shop.auth_rate_limits(bucket_key,window_started_at,request_count,updated_at) VALUES($1,$2,1,$2) ON CONFLICT(bucket_key) DO UPDATE SET window_started_at=CASE WHEN $2-window_started_at >= $3 THEN $2 ELSE window_started_at END,request_count=CASE WHEN $2-window_started_at >= $3 THEN 1 ELSE request_count+1 END,updated_at=EXCLUDED.updated_at RETURNING request_count,window_started_at",
+    [bucket, now, windowSeconds]
+  );
+  const row = rows[0] || {};
+  const started = Number(row.window_started_at || now);
+  return { allowed: Number(row.request_count || 0) <= limit, retry_after: Math.max(1, windowSeconds - (now - started)) };
+}
+
+function legacyShopPasswordHash(value) {
+  const salt = cryptoRandom(16);
+  const derived = pbkdf2Sync(String(value), Buffer.from(salt), 210000, 32, "sha256");
+  return "pbkdf2-sha256$210000$" + Buffer.from(salt).toString("base64url") + "$" + derived.toString("base64url");
+}
+
+function verifyLegacyShopPassword(value, stored) {
+  if (typeof stored !== "string") return { ok: false, needsUpgrade: false };
+  if (/^[a-f0-9]{64}$/i.test(stored)) {
+    const expected = Buffer.from(stored, "hex");
+    const actual = createHash("sha256").update("lynli$" + value, "utf8").digest();
+    return { ok: expected.length === actual.length && timingSafeEqual(expected, actual), needsUpgrade: true };
+  }
+  const parts = stored.split("$");
+  if (parts.length !== 4 || parts[0] !== "pbkdf2-sha256" || parts[1] !== "210000") return { ok: false, needsUpgrade: false };
+  try {
+    const salt = Buffer.from(parts[2], "base64url"), expected = Buffer.from(parts[3], "base64url");
+    if (salt.length !== 16 || expected.length !== 32) return { ok: false, needsUpgrade: false };
+    const actual = pbkdf2Sync(String(value), salt, 210000, 32, "sha256");
+    return { ok: timingSafeEqual(actual, expected), needsUpgrade: false };
+  } catch { return { ok: false, needsUpgrade: false }; }
+}
+
 async function qingtianShopApi(method, url, headers, rawBody, res) {
   const path = url.pathname;
   const publicList = path === "/api/v1/shop/products" && method === "GET";
@@ -617,7 +659,7 @@ async function qingtianShopApi(method, url, headers, rawBody, res) {
   const db = getSql();
   const body = rawBody?.length ? JSON.parse(rawBody.toString("utf8")) : {};
   const send = (status, payload) => { jsonResponse(res, status, payload); return true; };
-  const passwordHash = value => createHash("sha256").update("lynli$" + value, "utf8").digest("hex");
+  const passwordHash = legacyShopPasswordHash;
   const issueToken = () => crypto.randomUUID().replace(/-/g, "");
   const money = value => Math.round((Number(value) || 0) * 100) / 100;
   if (publicList) {
@@ -647,6 +689,12 @@ async function qingtianShopApi(method, url, headers, rawBody, res) {
     const email=String(body.email||"").trim().toLowerCase(), password=String(body.password||"");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length>254) return send(400,{message:"邮箱格式不正确",data:null});
     if (password.length<8 || password.length>20 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) return send(400,{message:"密码须为8-20位，且同时包含字母和数字",data:null});
+    const forwarded = String(headers.get("cf-connecting-ip") || headers.get("x-real-ip") || headers.get("x-forwarded-for") || "");
+    const ip = (forwarded.split(",").map(value => value.trim()).filter(Boolean).at(-1) || "unknown").slice(0, 80);
+    const register = authRegister;
+    const ipLimit = await consumeLegacyAuthLimit(db, "ip:" + ip, register ? 20 : 60, register ? 3600 : 900);
+    const emailLimit = await consumeLegacyAuthLimit(db, "email:" + email, register ? 3 : 12, register ? 3600 : 900);
+    if (!ipLimit.allowed || !emailLimit.allowed) return send(429,{message:"请求过于频繁，请稍后重试",retry_after:Math.max(ipLimit.allowed?0:ipLimit.retry_after,emailLimit.allowed?0:emailLimit.retry_after),data:null});
     if (authRegister) {
       const token=issueToken(), uuid=crypto.randomUUID(), subToken=issueToken();
       const exists=await db.unsafe("SELECT id FROM qingtian_shop.users WHERE lower(email)=lower($1) LIMIT 1",[email]);
@@ -658,8 +706,12 @@ async function qingtianShopApi(method, url, headers, rawBody, res) {
     }
     const rows=await db.unsafe("SELECT id,email,password,token,nickname,avatar,role,banned FROM qingtian_shop.users WHERE lower(email)=lower($1) LIMIT 1",[email]);
     const user=rows[0];
-    if (!user || !user.password || user.password!==passwordHash(password) || Number(user.banned||0)!==0) return send(401,{message:"邮箱或密码错误",data:null});
+    const passwordCheck = user?.password ? verifyLegacyShopPassword(password,user.password) : {ok:false,needsUpgrade:false};
+    if (!user || !passwordCheck.ok || Number(user.banned||0)!==0) return send(401,{message:"邮箱或密码错误",data:null});
     const token=issueToken(), now=Math.floor(Date.now()/1000);
+    if (passwordCheck.needsUpgrade) {
+      await db.unsafe("UPDATE qingtian_shop.users SET password=$1 WHERE id=$2 AND password=$3",[passwordHash(password),user.id,user.password]);
+    }
     await db.unsafe("UPDATE qingtian_shop.users SET token=$1,last_login_at=$2,login_count=COALESCE(login_count,0)+1 WHERE id=$3",[token,now,user.id]);
     const role=["admin","super"].includes(String(user.role||"user"))?String(user.role):"user";
     const userInfo={id:user.id,email:user.email,nickname:user.nickname||email.split("@")[0],avatar:user.avatar||"",role};
@@ -764,8 +816,14 @@ export default async function handler(req, res) {
     if (url.pathname === "/api/health") url.pathname = "/health";
     url.searchParams.delete("path");
     const chunks = [];
+    let bodySize = 0;
     if (!["GET", "HEAD"].includes(method)) {
-      for await (const chunk of req) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      for await (const chunk of req) {
+        const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        bodySize += buffer.length;
+        if (bodySize > 5 * 1024 * 1024) return jsonResponse(res, 413, { ok:false, error:"payload_too_large" });
+        chunks.push(buffer);
+      }
     }
     const rawBody = chunks.length ? Buffer.concat(chunks) : undefined;
 
