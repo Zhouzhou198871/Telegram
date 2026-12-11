@@ -1202,21 +1202,18 @@ async function alipayNotify(request,env) {
     const amount=String(p.total_amount||"");
     if(!orderNo||!tradeNo||!/^\d{1,12}\.\d{2}$/.test(amount)) return new Response("fail",{status:400});
     const now=Math.floor(Date.now()/1000);
-    const rechargeOrder=await env.DB.prepare("SELECT status,amount_cny,created_at FROM recharge_orders WHERE order_id=? AND payment_method='ALIPAY'").bind(orderNo).first();
+    const rechargeOrder=await env.DB.prepare("SELECT status,error_code,amount_cny,created_at FROM recharge_orders WHERE order_id=? AND payment_method='ALIPAY'").bind(orderNo).first();
     if(rechargeOrder) {
       if(Number(rechargeOrder.amount_cny).toFixed(2)!==amount||!p.gmt_payment) return new Response("fail",{status:400});
       const paidAt=alipayPaidAtUnix(p.gmt_payment,now);
       const deadline=Number(rechargeOrder.created_at||0)+120;
       if(rechargeOrder.status==="paid") return new Response("success");
-      if(rechargeOrder.status!=="pending") {
-        if(paidAt>deadline) await env.DB.prepare("UPDATE recharge_orders SET error_code='payment_received_after_expiry',paid_at=?,updated_at=? WHERE order_id=? AND status='expired'").bind(paidAt,now,orderNo).run();
-        return new Response("success");
-      }
+      if(rechargeOrder.status!=="pending"&&!(rechargeOrder.status==="expired"&&rechargeOrder.error_code==="payment_order_expired")) return new Response("success");
       if(paidAt>deadline) {
-        await env.DB.prepare("UPDATE recharge_orders SET status='expired',error_code='payment_received_after_expiry',paid_at=?,updated_at=? WHERE order_id=? AND status='pending'").bind(paidAt,now,orderNo).run();
+        await env.DB.prepare("UPDATE recharge_orders SET status='expired',error_code='payment_received_after_expiry',paid_at=?,updated_at=? WHERE order_id=? AND status IN ('pending','expired')").bind(paidAt,now,orderNo).run();
         return new Response("success");
       }
-      const paid=await env.DB.prepare("WITH paid AS (UPDATE recharge_orders SET status='paid',paid_at=?,updated_at=? WHERE order_id=? AND status='pending' AND payment_method='ALIPAY' AND amount_cny=? AND created_at+120>=? RETURNING user_id,credit_units) UPDATE users SET balance_units=users.balance_units+paid.credit_units,balance=ROUND((users.balance_units+paid.credit_units)/10000.0,4),updated_at=? FROM paid WHERE users.id=paid.user_id RETURNING users.id")
+      const paid=await env.DB.prepare("WITH paid AS (UPDATE recharge_orders SET status='paid',error_code=NULL,paid_at=?,updated_at=? WHERE order_id=? AND status IN ('pending','expired') AND (status='pending' OR error_code='payment_order_expired') AND payment_method='ALIPAY' AND amount_cny=? AND created_at+120>=? RETURNING user_id,credit_units) UPDATE users SET balance_units=users.balance_units+paid.credit_units,balance=ROUND((users.balance_units+paid.credit_units)/10000.0,4),updated_at=? FROM paid WHERE users.id=paid.user_id RETURNING users.id")
         .bind(paidAt,now,orderNo,amount,paidAt,now).first();
       if(!paid) {
         const current=await env.DB.prepare("SELECT status FROM recharge_orders WHERE order_id=?").bind(orderNo).first();
