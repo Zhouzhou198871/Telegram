@@ -4,7 +4,7 @@
  const money=v=>"¥"+Number(v||0).toFixed(2);
  const date=v=>v?new Date(Number(v)*1000).toLocaleString("zh-CN",{hour12:false}):"—";
  const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
- let loading=false,creating=false;
+ let loading=false,creating=false,eligible=false;
  async function api(path,options={}){
   const r=await fetch(path,{...options,cache:"no-store",headers:{Accept:"application/json",Authorization:"Bearer "+(localStorage.getItem(TOKEN_KEY)||""),...(options.headers||{})}});
   const d=await r.json().catch(()=>({}));
@@ -17,13 +17,13 @@
  }
  function showBox(id,text,kind=""){const box=$(id);box.className=kind?"wb-status "+kind:"wb-empty";box.textContent=text;}
  async function load(){
-  if(loading)return;loading=true;$("wbRefresh").disabled=true;
+  if(loading)return;loading=true;eligible=false;$("wbRefresh").disabled=true;
   const [info,keys,usage,billing]=await Promise.allSettled([api("/api/user/info"),api("/api/user/api-keys"),api("/api/user/api-usage"),api("/api/user/api-billing")]);
   if(info.status==="fulfilled"){
    const user=info.value.user||{};$("wbBalance").textContent=money(user.balance_cny);
   }else{$("wbBalance").textContent="暂不可用";}
   if(keys.status==="fulfilled"){
-   const eligible=Boolean(keys.value.eligible);$("wbEligibility").textContent=eligible?"已达标":"未达标";
+   eligible=Boolean(keys.value.eligible);$("wbEligibility").textContent=eligible?"已达标":"未达标";
    $("wbEligibilityNote").className="wb-status "+(eligible?"good":"warn");
    $("wbEligibilityNote").textContent=eligible?"当前余额满足 API 服务要求（¥500）。":"当前可用余额未达到 ¥500，API 密钥及调用暂不可用。";
    $("wbCreateKey").disabled=!eligible||creating;
@@ -63,7 +63,7 @@
    $("wbNewKey").hidden=false;$("wbNewKeyValue").value=d.key.key;$("wbKeyLabel").value="";
    $("wbNewKey").scrollIntoView({behavior:"smooth",block:"center"});await load();
   }catch(e){alert(e.message==="api_balance_requirement"?"账户可用余额不足 ¥500，暂不能创建 API 密钥。":e.message==="api_key_limit"?"最多同时保留 5 个有效密钥，请先撤销不再使用的密钥。":e.message==="unauthorized"?"登录状态已失效，请重新登录。":"创建失败，请稍后重试。");}
-  finally{creating=false;$("wbCreateKey").textContent="创建 API 密钥";$("wbCreateKey").disabled=false;}
+  finally{creating=false;$("wbCreateKey").textContent="创建 API 密钥";$("wbCreateKey").disabled=!eligible;}
  }
  async function copyNewKey(){
   const value=$("wbNewKeyValue").value;if(!value)return;
