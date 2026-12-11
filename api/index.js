@@ -527,7 +527,7 @@ async function renderStorefront(res) {
     const scriptTag=/<script src="\.\/script\.js\?v=[^"]+" defer><\/script>/;
     html=html.replace(scriptTag,'<script>window.__QINGTIAN_INITIAL_PRODUCTS__='+payload+';</script><script src="./script.js?v=instant-catalog-20261211-v6" defer></script>');
     res.statusCode=200;res.setHeader("Content-Type","text/html; charset=utf-8");
-    res.setHeader("Cache-Control","public, s-maxage=20, stale-while-revalidate=40, stale-if-error=86400");
+    res.setHeader("Cache-Control","public, s-maxage=300, stale-while-revalidate=600, stale-if-error=86400");
     res.setHeader("X-Storefront-Render","database-snapshot");res.end(html);
   } catch(error) {
     console.error("[storefront_ssr_fallback]",String(error?.message||error));
