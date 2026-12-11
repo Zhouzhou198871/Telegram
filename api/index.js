@@ -301,7 +301,7 @@ async function handleInternal(method, url, headers, rawBody, db) {
     const last = Number(state[0]?.last || 0), now = Math.floor(Date.now()/1000);
     try {
       const headersUpstream = {"Accept":"application/json"};
-      const productResponse = await fetch("https://dahaoshang.com/api/sysproduct/getproductlist?categoryId=0",{headers:headersUpstream,signal:AbortSignal.timeout(18000)});
+      const productResponse = await fetch("https://pay-api.lynli.me:8443/catalog/products",{headers:headersUpstream,signal:AbortSignal.timeout(18000)});
       if (!productResponse.ok) throw new Error("supplier_catalog_http_" + productResponse.status);
       const productData = await productResponse.json();
       let rows = Array.isArray(productData) ? productData : (productData.Data || productData.data || []);
@@ -309,7 +309,7 @@ async function handleInternal(method, url, headers, rawBody, db) {
       if (!Array.isArray(rows) || !rows.length) throw new Error("supplier_catalog_empty");
       let categoryRows = [];
       try {
-        const categoryResponse = await fetch("https://dahaoshang.com/api/syscategory/getcategorylist",{headers:headersUpstream,signal:AbortSignal.timeout(12000)});
+        const categoryResponse = await fetch("https://pay-api.lynli.me:8443/catalog/categories",{headers:headersUpstream,signal:AbortSignal.timeout(12000)});
         if (categoryResponse.ok) {
           const categoryData = await categoryResponse.json();
           categoryRows = Array.isArray(categoryData) ? categoryData : (categoryData.Data || categoryData.data || []);
