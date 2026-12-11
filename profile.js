@@ -71,10 +71,13 @@
       const data=await api("/api/user/recharge-orders");
       const orders=data.orders || [];
       if (!orders.length) { const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=5;td.className="recharge-empty";td.textContent="暂无充值订单";tr.append(td);body.append(tr);return; }
-      const statusMap={pending:"待核验",paid:"已入账",cancelled:"已取消",expired:"已过期"};
+      const statusLabel=order=>{
+        if(order.status==="pending")return order.payment_method==="ALIPAY"?"待付款":"待付款 / 待核验";
+        return ({paid:"已入账",cancelled:"已取消",expired:"已过期",failed:"支付失败"})[order.status]||"状态更新中";
+      };
       orders.forEach(order=>{
         const tr=document.createElement("tr");
-        [dateText(order.created_at),order.order_id,money(order.amount_cny),order.payment_method==="USDT_TRC20"?"USDT（TRC20）":order.payment_method,statusMap[order.status]||order.status].forEach(value=>{const td=document.createElement("td");td.textContent=value;tr.append(td);});
+        [dateText(order.created_at),order.order_id,money(order.amount_cny),order.payment_method==="USDT_TRC20"?"USDT（TRC20）":"支付宝",statusLabel(order)].forEach(value=>{const td=document.createElement("td");td.textContent=value;tr.append(td);});
         body.append(tr);
       });
     } catch (error) { const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=5;td.className="recharge-empty";td.textContent=error.message==="auth_required"?"登录状态已失效，请重新登录。":"充值记录读取失败，请稍后重试。";tr.append(td);body.append(tr); }
