@@ -1,0 +1,69 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, existsSync } from "node:fs";
+
+const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+const script = read("script.js");
+const worker = read("worker.js");
+const shopHtml = read("shop.html");
+const shopCss = read("shop.css");
+const apiIndex = read("api/index.js");
+
+test("all product cards open the same independent detail subpage", () => {
+  assert.match(script, /function openProductSubpage\(productId, view = "product"\)/);
+  assert.match(script, /openProductSubpage\(item\.product_id\)/);
+  assert.match(script, /const item = allProducts\.find\(product => String\(product\.product_id\) === productId\)/);
+  assert.match(shopHtml, /id="productSubpage"/);
+  assert.match(shopCss, /\.product-detail-panel\s*\{/);
+  assert.match(shopCss, /\.product-detail-info\s*\{/);
+});
+
+test("legacy product popup code must not return", () => {
+  assert.doesNotMatch(script, /productDetailModal/);
+  assert.doesNotMatch(script, /function openProductSubpage\(item\.product_id\)/);
+});
+
+test("detail page hydrates only from the requested supplier SKU", () => {
+  assert.match(script, /\/api\/product-detail\?id=/);
+  assert.match(script, /String\(result\.item\.product_id \|\| ""\) !== requestedProductId/);
+  assert.match(script, /renderSupplierDescription\(description, detail\.description_html\)/);
+  assert.match(script, /setInfo\("库存状态"/);
+  assert.match(script, /setInfo\("库存数量"/);
+  assert.match(script, /setInfo\("单次购买限制"/);
+});
+
+test("supplier HTML remains sanitized before it is inserted", () => {
+  assert.match(script, /const allowed = new Set\(\["H2","H3","H4","P","UL","OL","LI","STRONG","B","EM","I","BR","A","BLOCKQUOTE","CODE","PRE"\]\)/);
+  assert.match(script, /href\.startsWith\("https:\/\/"\)/);
+  assert.match(script, /container\.replaceChildren\(\)/);
+});
+
+test("USDT and Alipay subpages keep their own payment amount node", () => {
+  assert.match(script, /let paymentAmountNode = null/);
+  assert.match(script, /card\.append\(methodTitle,paymentAmountNode,note,backToDetail\)/);
+  assert.doesNotMatch(script, /card\.append\(methodTitle,amount,note,backToDetail\)/);
+  assert.match(script, /view==="alipay"/);
+});
+
+test("supplier detail API uses the real upstream SKU endpoint and cache", () => {
+  assert.match(worker, /https:\/\/dahaoshang\.com\/api\/sysproduct\/getproduct\?productId=/);
+  assert.match(worker, /Number\(payload\?\.Code\) !== 200/);
+  assert.match(worker, /payload\?\.Data/);
+  assert.match(worker, /Description: String\(source\.Description \|\| ""\)/);
+  assert.match(worker, /now - Number\(cachedDetail\.cached_at\) < 1800/);
+  assert.match(worker, /price_cny: \(basePrice \* 2\)\.toFixed\(2\)/);
+});
+
+test("SSR cache key and static shop assets stay in sync", () => {
+  const version = apiIndex.match(/script\.js\?v=([^"'\s]+)/)?.[1];
+  assert.ok(version, "SSR must inject a versioned storefront script");
+  assert.match(version, /^supplier-detail-/);
+  assert.ok(existsSync(new URL("../shop.html", import.meta.url)));
+  assert.ok(existsSync(new URL("../shop.css", import.meta.url)));
+});
+
+test("core account and order pages remain present", () => {
+  for (const path of ["orders.html", "profile.html", "invite.html", "workbench.html", "recharge.html", "withdraw.html"]) {
+    assert.ok(existsSync(new URL("../" + path, import.meta.url)), path + " must not be removed by a storefront-only change");
+  }
+});
