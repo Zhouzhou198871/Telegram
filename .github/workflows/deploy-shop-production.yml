@@ -29,6 +29,7 @@ jobs:
           node --check script.js
           node --check api/index.js
           node --check worker.js
+          node --check payment-worker.js
 
       - name: Run storefront regression tests
         run: node --test tests/storefront-regression.test.mjs
