@@ -189,7 +189,7 @@ test("recharge history labels estimated credit instead of implying unpaid orders
   assert.match(read("recharge.js"),/支付失败/);
 });
 
-test("account pages centralize expired-session handling and keep API key feedback accessible", () => {
+\ntest("recharge minimum is ¥10 and the 5 percent bonus is proportional on the full amount", () => {\n  assert.match(worker, /cents < 1000/);\n  assert.match(worker, /Math\\.round\\(cents \\* 0\\.05\\)/);\n  assert.match(read("recharge.html"), /min="10\\.00"/);\n  assert.match(read("recharge.html"), /充值 ¥10 赠送 ¥0\\.50/);\n  assert.match(read("recharge.html"), /充值 ¥100 赠送 ¥5\\.00/);\n  assert.match(read("recharge.js"), /Math\\.round\\(cents \\* 0\\.05\\) \\/ 100/);\n  assert.match(read("recharge.js"), /Number\\(amount\\) < 10/);\n});\n\ntest("account pages centralize expired-session handling and keep API key feedback accessible", () => {
   const profilePage = read("profile.js");
   const workbenchPage = read("workbench.js");
   const workbenchHtml = read("workbench.html");
