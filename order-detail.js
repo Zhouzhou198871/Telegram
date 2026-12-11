@@ -23,13 +23,13 @@ function render(order,delivery){
  row(b,"创建时间",date(order.created_at));row(b,"更新时间",date(order.updated_at));basic.append(b);$("detailContent").append(basic);
  const stat=section("订单状态","◷"),sb=el("div","detail-section-body");
  const status=String(delivery.status||order.status||"pending");
- const statusLabel=({pending:"处理中",reserved:"已扣款，等待发货",delivered:"已发货",refunded:"已退款",failed:"失败"})[status]||"状态待核实";
- row(sb,"支付状态",status==="refunded"?"已退款":"已扣账户余额");row(sb,"发货状态",statusLabel);row(sb,"支付方式","账户余额");
+ const statusLabel=({pending:"处理中",reserved:"已受理",delivered:"已交付",refunded:"已退款",failed:"失败已退款"})[status]||"状态同步中";
+ row(sb,"支付状态",status==="refunded"?"已退款":"账户余额扣款");row(sb,"发货状态",statusLabel);row(sb,"支付方式","账户余额");
  row(sb,"付款金额",money(order.amount_cny));stat.append(sb);$("detailContent").append(stat);
- const creds=section("卡密信息","♙"),cb=el("div","detail-section-body");
+ const creds=section("交付内容","♙"),cb=el("div","detail-section-body");
  const content=String(delivery.content||"").trim();
- if(content){const wrap=el("div","credential-card");wrap.append(el("strong","credential-title","商品交付内容"),el("pre","credential-content",content),copyButton(content));cb.append(wrap);}
- else cb.append(el("p","detail-muted",status==="refunded"?"该订单已退款。":status==="delivered"?"订单已发货，但暂无可显示的交付内容。":"订单尚未完成发货，稍后刷新即可查询。"));
+ if(content){const wrap=el("div","credential-card");wrap.append(el("strong","credential-title","订单交付信息"),el("pre","credential-content",content),copyButton(content));cb.append(wrap);}
+ else cb.append(el("p","detail-muted",status==="refunded"?"该订单已退款。":status==="delivered"?"订单已完成交付，但暂无可显示的交付内容。":"订单仍在处理中，请稍后刷新查询。"));
  creds.append(cb);$("detailContent").append(creds);
  $("downloadOrder").onclick=()=>{const lines=["订单号："+orderId,"商品："+(order.product_name||"数字商品"),"金额："+money(order.amount_cny),"状态："+statusLabel];if(content)lines.push("\n交付内容\n"+content);const blob=new Blob([lines.join("\n")],{type:"text/plain;charset=utf-8"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="订单-"+orderId+".txt";a.click();URL.revokeObjectURL(a.href);};
 }
