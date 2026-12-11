@@ -283,3 +283,16 @@ test("withdrawal form resets recipient details when payment method changes", () 
   assert.ok(withdrawal.includes('$("holder").placeholder=usdt?"可填写收款备注（选填）":"填写支付宝收款人姓名"'));
   assert.match(withdrawal, /if\(nextMethod!==method\)\{\$\("account"\)\.value="";\$\("holder"\)\.value="";/);
 });
+
+
+test("login and registration verification inputs strip non-digits and avoid inert remember-password controls", () => {
+  const login = read("login.js");
+  const register = read("script.js");
+  const auth = read("auth.html");
+  assert.ok(login.includes(String.raw`replace(/\D/g`), "login code input must strip non-digits");
+  assert.ok(register.includes(String.raw`replace(/\D/g`), "registration code input must strip non-digits");
+  assert.ok(!login.includes(String.raw`replace(/\\D/g`), "login must not use a literal-backslash regex");
+  assert.ok(!register.includes(String.raw`replace(/\\D/g`), "registration must not use a literal-backslash regex");
+  assert.doesNotMatch(auth, /id="rememberMe"/, "do not show a remember-password control that has no implementation");
+  assert.match(auth, /login\.js\?v=login-code-sanitizer-20261211-v1/);
+});
