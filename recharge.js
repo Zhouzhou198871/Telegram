@@ -12,6 +12,7 @@
   let method = "ALIPAY";
   let activeOrderId = "";
   let loading = false;
+  let expiryTimer = null;
 
   async function api(path, options = {}) {
     const response = await fetch(path, {
@@ -55,7 +56,17 @@
     } else {
       detail+="请按下方二维码或支付宝收银台完成付款。";
     }
-    $("resultText").textContent=detail;
+    if(expiryTimer)clearInterval(expiryTimer);
+    const expiresAt=Number(order.payment_expires_at||0);
+    const updateExpiry=()=>{
+      if(!expiresAt)return;
+      const remain=Math.max(0,expiresAt-Math.floor(Date.now()/1000));
+      const mm=String(Math.floor(remain/60)).padStart(2,"0"),ss=String(remain%60).padStart(2,"0");
+      $("resultText").textContent=detail+(remain>0?" 支付剩余时间："+mm+":"+ss:" 支付订单已超时，收款码和收银台入口已关闭，请重新创建订单。");
+      if(remain===0){$("paymentQr").hidden=true;$("checkoutLink").hidden=true;}
+    };
+    updateExpiry();
+    if(expiresAt>Math.floor(Date.now()/1000))expiryTimer=setInterval(updateExpiry,1000);
     const qr=$("paymentQr"),qrUrl=safePaymentUrl(order.qr_image_url);
     if(qrUrl&&new URL(qrUrl).hostname==="pay-api.lynli.me") { qr.src=qrUrl;qr.hidden=false; }
     else { qr.removeAttribute("src");qr.hidden=true; }
@@ -66,6 +77,7 @@
     $("result").hidden=false;
   }
   function renderFinalOrder(order) {
+    if(expiryTimer){clearInterval(expiryTimer);expiryTimer=null;}
     $("resultTitle").textContent=order.status==="paid"?"支付成功，充值已入账":order.status==="expired"?"充值订单已过期":"充值订单支付失败";
     $("resultText").textContent=order.status==="paid"
       ?"订单 "+order.order_id+" 已由晴天支付中心确认到账，本金与 5% 赠送已自动入账。"
