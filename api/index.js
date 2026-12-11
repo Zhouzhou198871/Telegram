@@ -525,7 +525,7 @@ async function renderStorefront(res) {
     html=html.replace(productGrid,'<div class="product-grid" id="productGrid" aria-live="polite">'+(cards||'<div class="empty-card">暂无上架商品</div>')+'</div>');
     const payload=JSON.stringify(products).replace(/</g,"\\u003c").replace(/>/g,"\\u003e").replace(/&/g,"\\u0026");
     const scriptTag=/<script src="\.\/script\.js\?v=[^"]+" defer><\/script>/;
-    html=html.replace(scriptTag,'<script>window.__QINGTIAN_INITIAL_PRODUCTS__='+payload+';</script><script src="./script.js?v=instant-catalog-20261211-v5" defer></script>');
+    html=html.replace(scriptTag,'<script>window.__QINGTIAN_INITIAL_PRODUCTS__='+payload+';</script><script src="./script.js?v=instant-catalog-20261211-v6" defer></script>');
     res.statusCode=200;res.setHeader("Content-Type","text/html; charset=utf-8");
     res.setHeader("Cache-Control","public, s-maxage=20, stale-while-revalidate=40, stale-if-error=86400");
     res.setHeader("X-Storefront-Render","database-snapshot");res.end(html);
