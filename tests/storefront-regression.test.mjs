@@ -357,5 +357,9 @@ test("storefront payment orders expire after 120 seconds across the provider and
   assert.match(paymentPage,/支付已超时，订单已作废/);
   assert.match(paymentPage,/超时订单自动作废/);
   assert.match(recharge,/支付剩余时间/);
-  assert.match(recharge,/支付订单已超时，收款码和收银台入口已关闭/);
+  assert.match(recharge,/本充值订单已超过 120 秒有效期并作废/);
+  assert.match(recharge,/请勿继续转账/);
+  assert.match(paymentPage,/paymentInfoNodes\.forEach/);
+  assert.match(paymentPage,/securityNotice\.textContent=/);
+  assert.match(read("order-detail.js"),/payment_received_after_expiry/);
 });
