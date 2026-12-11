@@ -105,3 +105,10 @@ test("upstream retail markup is fixed at exactly 2x and cannot be configured by 
   assert.ok(apiIndex.includes("Number(row.price_cny)*RETAIL_PRICE_MULTIPLIER"));
   assert.doesNotMatch(worker + apiIndex, /RETAIL_PRICE_MULTIPLIER\\s*=\\s*(?:process\\.env|env\\.|body\\.|data\\.)/);
 });
+
+test("computed fixed retail prices remain visible even when the catalog freshness gate temporarily blocks purchasing", () => {
+  assert.match(script, /const priceAvailable = Number\.isFinite\(Number\(item\.price_cny\)\) && Number\(item\.price_cny\) > 0/);
+  assert.doesNotMatch(script, /价格信息待核实，暂不支持下单|价格待核验/);
+  assert.match(apiIndex, /const priceStatus="";/);
+  assert.match(apiIndex, /purchasable:Boolean\(row\.purchasable\)&&\(Boolean\(row\.is_local_inventory\)\|\|fresh\)/);
+});
