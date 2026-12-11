@@ -547,3 +547,11 @@ test("verified provider callbacks recover timely product payments after expiry s
   assert.match(webhook,/product\.error_code!=="payment_order_expired"/);
   assert.match(webhook,/COALESCE\(payment_expires_at,created_at\+120\)>=\?/);
 });
+
+test("privileged admin credit and recharge endpoints compare secrets safely", () => {
+  const source=read("worker.js");
+  const credit=source.slice(source.indexOf("async function adminCredit("),source.indexOf("export default"));
+  assert.match(credit,/constantTimeStringEqual\(request\.headers\.get\("X-Admin-Key"\)/);
+  const confirm=source.slice(source.indexOf("async function confirmRecharge("),source.indexOf("const ADMIN_ROOT_EMAIL"));
+  assert.match(confirm,/constantTimeStringEqual\(request\.headers\.get\("X-Admin-Key"\)/);
+});
