@@ -472,12 +472,12 @@ function drawFilteredProducts() {
     card.setAttribute("aria-label", "查看商品详情：" + cleanProductTitle(item.name));
     card.addEventListener("click", event => {
       if (event.target.closest("button,a,input,select,textarea")) return;
-      openProductDetailModal(item);
+      openProductSubpage(item.product_id);
     });
     card.addEventListener("keydown", event => {
       if ((event.key === "Enter" || event.key === " ") && event.target === card) {
         event.preventDefault();
-        openProductDetailModal(item);
+        openProductSubpage(item.product_id);
       }
     });
     const rawCategory = String(item.category || "").trim();
@@ -510,7 +510,7 @@ function drawFilteredProducts() {
     buyButton.className = "primary-button buy-button";
     buyButton.textContent = "查看商品详情";
     buyButton.disabled = false;
-    buyButton.addEventListener("click", () => openProductDetailModal(item));
+    buyButton.addEventListener("click", () => openProductSubpage(item.product_id));
     card.appendChild(buyButton);
     fragment.appendChild(card);
   }
@@ -635,7 +635,7 @@ function renderSupplierDescription(container, html) {
   return container.childNodes.length > 0;
 }
 
-function openProductDetailModal(item) {
+function openProductSubpage(item.product_id) {
   if (!item || typeof item !== "object") return;
   let modal = $("productDetailModal");
   if (!modal) {
@@ -1146,7 +1146,6 @@ function initShop() {
   document.addEventListener("keydown",event=>{
     if(event.key==="Escape"&&accountMenu&&!accountMenu.hidden){accountMenu.hidden=true;accountToggle?.setAttribute("aria-expanded","false");accountToggle?.focus();}
   });
-  if (!renderProductSubpage()) setShopView("home");
   $("productSearch").addEventListener("input", () => {visibleProductLimit=Number.MAX_SAFE_INTEGER;drawFilteredProducts();updateShopHeading();});
   $("categoryFilter").addEventListener("change", () => {visibleProductLimit=Number.MAX_SAFE_INTEGER;drawFilteredProducts();updateShopHeading();});
   $("sortProducts").addEventListener("change", () => {visibleProductLimit=Number.MAX_SAFE_INTEGER;drawFilteredProducts();});
@@ -1190,21 +1189,23 @@ function initShop() {
         if (!card || !grid.contains(card)) return;
         const item = allProducts.find(product => String(product.product_id) === card.dataset.productId);
         if (!item) return;
-        if (event.target.closest(".buy-button")) { openProductDetailModal(item); return; }
+        if (event.target.closest(".buy-button")) { openProductSubpage(item.product_id); return; }
         if (event.target.closest("a,input,select,textarea,button")) return;
-        openProductDetailModal(item);
+        openProductSubpage(item.product_id);
       });
       grid.addEventListener("keydown", event => {
         const card = event.target.closest('.shop-product-card[data-server-rendered="true"]');
         if (!card || !grid.contains(card) || !["Enter"," "].includes(event.key)) return;
         event.preventDefault();
         const item = allProducts.find(product => String(product.product_id) === card.dataset.productId);
-        if (item) openProductDetailModal(item);
+        if (item) openProductSubpage(item.product_id);
       });
     }
     renderProducts(initialCatalog, { verified: true, preserveMarkup: true });
+    if (!renderProductSubpage()) setShopView("home");
   } else {
-    readCachedProducts();
+    const hasCachedCatalog = readCachedProducts();
+    if (hasCachedCatalog && !renderProductSubpage()) setShopView("home");
     loadProducts();
   }
   loadUser().catch(error => {
