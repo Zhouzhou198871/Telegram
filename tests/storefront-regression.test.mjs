@@ -514,7 +514,7 @@ test("Alipay timely payments survive a local expiry-sweep race without accepting
   assert.match(callback,/created_at\|\|0\)\+120/);
   assert.match(callback,/payment_received_after_expiry/);
   assert.match(callback,/created_at\+120>=\?/);
-  assert.match(callback,/status IN \\('pending','expired'\\)/);
+  assert.match(callback,/status IN \('pending','expired'\)/);
   assert.match(callback,/error_code==="payment_order_expired"/);
   assert.match(callback,/!p\.gmt_payment/);
   const jsapi=read("payment-worker.js");
@@ -522,7 +522,7 @@ test("Alipay timely payments survive a local expiry-sweep race without accepting
   assert.match(jsapi,/timeout_express:"2m"/);
   assert.match(jsapi,/r\.created_at/);
   assert.match(jsapi,/created_at\+120>\=\$1/);
-  assert.match(jsapi,/status IN \\('pending','expired'\\)/);
+  assert.match(jsapi,/status IN \('pending','expired'\)/);
   assert.match(jsapi,/error_code==="payment_order_expired"/);
   assert.match(jsapi,/!p\.gmt_payment/);
 });
