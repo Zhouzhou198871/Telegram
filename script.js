@@ -712,7 +712,7 @@ function renderProductSubpage() {
     try {
       const previousUrl = new URL(previous);
       cameFromCatalog = previousUrl.origin === window.location.origin &&
-        previousUrl.pathname.replace(/\\/+$/, "") === "/shop.html";
+        previousUrl.pathname.replace(/\/+$/, "") === "/shop.html";
     } catch {}
     if (cameFromCatalog && window.history.length > 1) {
       event.preventDefault();
