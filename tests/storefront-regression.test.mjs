@@ -385,7 +385,7 @@ test("Alipay product callbacks enforce payment method, amount and the 120-second
   const start=worker.indexOf("async function alipayNotify(");
   const source=worker.slice(start);
   assert.ok(source.includes('["ALIPAY","ALIPAY_WAP"]'));
-  assert.ok(source.includes("qingtianPaidAtUnix(p.gmt_payment||p.notify_time,now)"));
+  assert.ok(source.includes("alipayPaidAtUnix(p.gmt_payment||p.notify_time,now)"));
   assert.ok(source.includes("payment_received_after_expiry"));
   assert.ok(source.includes('Number(productOrder.amount_cny).toFixed(2)!==amount'));
 });
