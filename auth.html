@@ -23,7 +23,7 @@ h1{margin:0;color:#172033;font-size:26px;font-weight:800;letter-spacing:-.035em;
 .text-input::placeholder{color:#a0aaba}.text-input:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(59,130,246,.13)}.text-input.invalid{border-color:#ef4444;box-shadow:0 0 0 3px rgba(239,68,68,.08)}
 .code-row{display:flex;align-items:flex-end;gap:10px}.code-field{flex:1;min-width:0}.code-button{flex:0 0 122px;height:50px;padding:0 10px;border:1px solid #bfdbfe;border-radius:12px;background:#eff6ff;color:#2563eb;font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer;transition:background .18s,border-color .18s,opacity .18s}
 .code-button:hover{background:#dbeafe;border-color:#93c5fd}.code-button:disabled{cursor:not-allowed;opacity:.62}
-.form-options{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:-3px;color:#64748b;font-size:12px}
+.form-options{display:flex;align-items:center;justify-content:flex-end;gap:12px;margin-top:-3px;color:#64748b;font-size:12px}
 .remember-me{display:inline-flex;align-items:center;gap:7px;cursor:pointer}.remember-me input{width:15px;height:15px;margin:0;accent-color:#2563eb}
 .forgot-pwd{color:#64748b!important;font-size:12px;text-decoration:none!important;transition:color .18s}.forgot-pwd:hover,.forgot-pwd:focus-visible{color:#2563eb!important;text-decoration:none!important}
 .primary-button{display:flex;align-items:center;justify-content:center;width:100%;min-height:54px;margin-top:2px;padding:0 18px;border:0;border-radius:13px;background:linear-gradient(135deg,#3b82f6,#2563eb);color:#fff;font-size:15px;font-weight:800;letter-spacing:.02em;box-shadow:0 7px 16px rgba(37,99,235,.2);cursor:pointer;transition:transform .18s,box-shadow .18s,filter .18s}
@@ -79,7 +79,7 @@ h1{margin:0;color:#172033;font-size:26px;font-weight:800;letter-spacing:-.035em;
 <div class="form-group"><label for="email">邮箱地址</label><input class="text-input" id="email" name="email" type="email" autocomplete="email" placeholder="请输入注册邮箱" maxlength="254" required></div>
 <div class="form-group" id="passwordPanel" role="tabpanel" aria-labelledby="passwordTab"><label for="password">登录密码</label><input class="text-input" id="password" name="password" type="password" autocomplete="current-password" placeholder="请输入密码" maxlength="128"></div>
 <div class="code-row" id="codePanel" role="tabpanel" aria-labelledby="codeTab" hidden><div class="form-group code-field"><label for="code">邮箱验证码</label><input class="text-input" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="请输入 6 位验证码" maxlength="6"></div><button class="code-button" id="sendCode" type="button">获取验证码</button></div>
-<div class="form-options"><label class="remember-me"><input id="rememberMe" type="checkbox">记住密码</label><a href="./reset-password.html" class="forgot-pwd" id="forgotPassword">忘记密码？</a></div>
+<div class="form-options"><a href="./reset-password.html" class="forgot-pwd" id="forgotPassword">忘记密码？</a></div>
 <button type="submit" class="primary-button" id="loginButton">登 录</button>
 <p class="form-message" id="loginMessage" role="status" aria-live="polite"></p>
 <p class="legal-note">登录即代表您同意<a href="javascript:void(0);" data-policy="terms">《用户协议》</a>和<a href="javascript:void(0);" data-policy="privacy">《隐私政策》</a></p>
@@ -184,7 +184,7 @@ h1{margin:0;color:#172033;font-size:26px;font-weight:800;letter-spacing:-.035em;
   <h4>八、政策更新与联系我们</h4>
   <p>我们可能根据服务变化或法律要求更新本政策，并在本页面公布更新版本。重大变更会在合理范围内提示。若您对个人信息处理或本政策有疑问，请通过平台公布的客服渠道联系晴天号铺。</p>
 </template>
-<script src="./script.js?v=neon-primary-auth-20261126-v2" defer></script>
-<script src="./login.js?v=login-syntax-fix-20261127-v1" defer></script>
+<script src="./script.js?v=auth-code-sanitizer-20261211-v1" defer></script>
+<script src="./login.js?v=login-code-sanitizer-20261211-v1" defer></script>
 </body>
 </html>
