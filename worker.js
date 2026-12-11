@@ -600,8 +600,9 @@ async function productDetail(request, env) {
       ok: true,
       item: {
         product_id: String(row.product_id),
-        name: String(detail?.Name || row.name || "数字商品"),
-        category: String(detail?.CateName || row.category_name || "数字商品"),
+        // Keep the catalog's product identity consistent between the card and its detail page.
+        name: String(row.name || detail?.Name || "数字商品"),
+        category: String(row.category_name || detail?.CateName || "数字商品"),
         description_html: String(detail?.Description || ""),
         icon: String(detail?.Icon || ""),
         price_cny: retailPrice.toFixed(2),
