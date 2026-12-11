@@ -844,7 +844,7 @@ function renderProductSubpage() {
     const detailDescription = detail.description_html || detail.description || detail.description_zh || detail.summary || item.description || item.description_zh || item.summary || "";
     const hasDescription = renderSupplierDescription(description, detailDescription);
     if (!hasDescription) {
-      description.textContent = "上游暂未提供该商品的详细说明。";
+      description.textContent = "商品详细说明暂未提供，请以商品名称及规格信息为准。";
     }
     const verified = detail.price_verified === true;
     price.textContent = verified ? formatPrice(detail.price_cny) : "价格待核验";
