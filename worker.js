@@ -478,6 +478,8 @@ async function products(request, env) {
 
 
 async function productDetail(request, env) {
+  try { await verifyToken(request, env); }
+  catch (error) { return reply(request, env, { ok: false, error: error.message }, 401); }
   const url = new URL(request.url);
   const productId = String(url.searchParams.get("id") || "").trim();
   if (!productId || productId.length > 100) {
@@ -556,13 +558,11 @@ async function productDetail(request, env) {
       ok: true,
       item: {
         product_id: String(row.product_id),
-        supplier_product_id: String(row.supplier_product_id || row.product_id),
         name: String(detail?.Name || row.name || "数字商品"),
         category: String(detail?.CateName || row.category_name || "数字商品"),
         description_html: String(detail?.Description || ""),
         icon: String(detail?.Icon || ""),
         price_cny: (basePrice * 2).toFixed(2),
-        stock: Number(row.stock || 0),
         purchasable: Boolean(row.purchasable) && (Boolean(row.is_local_inventory) || !catalogStale),
         price_verified: Boolean(row.is_local_inventory) || !catalogStale,
         min_buy: Number(detail?.MinBuy || 0),
@@ -843,7 +843,7 @@ async function qingtianPayApi(env, path, options = {}) {
 }
 
 function alipayPemBytes(value) {
-  const raw=String(value||"").replace(/-----BEGIN [^-]+-----|-----END [^-]+-----|\\s/g,"");
+  const raw=String(value||"").replace(/-----BEGIN [^-]+-----|-----END [^-]+-----|\s/g,"");
   if(!raw) throw new Error("alipay_key_not_configured");
   return Uint8Array.from(atob(raw),c=>c.charCodeAt(0));
 }
@@ -928,7 +928,7 @@ async function alipayNotify(request,env) {
     if(!["TRADE_SUCCESS","TRADE_FINISHED"].includes(String(p.trade_status||""))) return new Response("success");
     const orderNo=String(p.out_trade_no||""), tradeNo=String(p.trade_no||"");
     const amount=String(p.total_amount||"");
-    if(!orderNo||!tradeNo||!/^\\d{1,12}\\.\\d{2}$/.test(amount)) return new Response("fail",{status:400});
+    if(!orderNo||!tradeNo||!/^\d{1,12}\.\d{2}$/.test(amount)) return new Response("fail",{status:400});
     const now=Math.floor(Date.now()/1000);
     const paid=await env.DB.prepare("WITH paid AS (UPDATE recharge_orders SET status='paid',paid_at=?,updated_at=? WHERE order_id=? AND status='pending' AND payment_method='ALIPAY' AND amount_cny=? RETURNING user_id,credit_units) UPDATE users SET balance_units=users.balance_units+paid.credit_units,balance=ROUND((users.balance_units+paid.credit_units)/10000.0,4),updated_at=? FROM paid WHERE users.id=paid.user_id RETURNING users.id")
       .bind(now,now,orderNo,amount,now).first();
