@@ -10,6 +10,7 @@
   };
   let method = "ALIPAY";
   let activeOrderId = "";
+  let loading = false;
 
   async function api(path, options = {}) {
     const response = await fetch(path, {
@@ -42,10 +43,12 @@
   }
 
   async function load() {
+    if (loading) return;
     if (!token()) {
       location.replace("./auth.html");
       return;
     }
+    loading = true;
     try {
       const account = await api("/api/user/info");
       $("balance").textContent = money(account.user?.balance_cny);
@@ -59,6 +62,13 @@
           $("paymentQr").hidden = true;
           $("checkoutLink").hidden = true;
           $("contact").hidden = true;
+        } else if (active && ["failed", "expired", "cancelled"].includes(active.status)) {
+          const statusText = { failed: "支付失败", expired: "已过期", cancelled: "已取消" }[active.status];
+          $("resultTitle").textContent = statusText;
+          $("resultText").textContent = "该订单当前状态为“" + statusText + "”。如需继续充值，请重新创建订单。";
+          $("paymentQr").hidden = true;
+          $("checkoutLink").hidden = true;
+          $("contact").hidden = true;
         }
       }
       const body = $("history");
@@ -67,7 +77,7 @@
         body.innerHTML = '<tr><td colspan="7" class="empty">暂无充值订单</td></tr>';
         return;
       }
-      const statuses = { paid: "已入账", cancelled: "已取消", expired: "已过期" };
+      const statuses = { paid: "已入账", cancelled: "已取消", expired: "已过期", failed: "支付失败" };
       rows.forEach(order => {
         const amount = Number(order.amount_cny || 0);
         const bonus = bonusFor(amount);
@@ -96,7 +106,9 @@
         location.replace("./auth.html");
         return;
       }
-      msg("账户信息或充值记录读取失败，请稍后重试。", "error");
+      msg("账户信息或充值记录暂时无法读取，请稍后重试。", "error");
+    } finally {
+      loading = false;
     }
   }
 
