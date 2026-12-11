@@ -1112,10 +1112,14 @@ async function userRechargeOrders(request, env) {
     if (!["ALIPAY","USDT_TRC20"].includes(paymentMethod)) return reply(request, env, { ok: false, error: "invalid_payment_method" }, 400);
     if (!/^\d{1,12}(?:\.\d{1,2})?$/.test(amount)) return reply(request, env, { ok: false, error: "invalid_amount" }, 400);
     const cents = Math.round(Number(amount) * 100);
-    const bonusCents = Math.floor(cents / 1000) * 50;
+    if (!Number.isSafeInteger(cents) || cents < 1000) {
+      return reply(request, env, { ok: false, error: "amount_below_minimum", minimum_amount_cny: "10.00" }, 400);
+    }
+    // 5% bonus is calculated proportionally on the full paid amount, rounded to cents.
+    const bonusCents = Math.round(cents * 0.05);
     const creditedCents = cents + bonusCents;
     const creditUnits = creditedCents * 25;
-    if (!Number.isSafeInteger(cents) || cents <= 0 || !Number.isSafeInteger(creditUnits) || creditUnits <= 0) {
+    if (!Number.isSafeInteger(creditUnits) || creditUnits <= 0) {
       return reply(request, env, { ok: false, error: "invalid_amount" }, 400);
     }
     const orderId = crypto.randomUUID(), now = Math.floor(Date.now()/1000);
