@@ -303,25 +303,27 @@ async function handleInternal(method, url, headers, rawBody, db) {
     if (!catalogKey) return {status:503,body:{ok:false,error:"supplier_not_configured"}};
     try {
       const headersUpstream = {"x-api-key":catalogKey};
-      const [productResponse,categoryResponse] = await Promise.all([
-        fetch("http://167.253.96.220:8001/api/products?categoryId=0",{headers:headersUpstream,signal:AbortSignal.timeout(18000)}),
-        fetch("http://167.253.96.220:8001/api/categories",{headers:headersUpstream,signal:AbortSignal.timeout(12000)})
-      ]);
+      const productResponse = await fetch("http://167.253.96.220:8001/api/products?categoryId=0",{headers:headersUpstream,signal:AbortSignal.timeout(18000)});
       if (!productResponse.ok) throw new Error("supplier_catalog_http_" + productResponse.status);
       const productData = await productResponse.json();
       let rows = Array.isArray(productData) ? productData : (productData.Data || productData.data || []);
       if (!Array.isArray(rows) && rows && typeof rows === "object") rows = rows.Items || rows.items || [];
       if (!Array.isArray(rows) || !rows.length) throw new Error("supplier_catalog_empty");
       let categoryRows = [];
-      if (categoryResponse.ok) {
-        const categoryData = await categoryResponse.json();
-        categoryRows = Array.isArray(categoryData) ? categoryData : (categoryData.Data || categoryData.data || []);
-        if (!Array.isArray(categoryRows) && categoryRows && typeof categoryRows === "object") categoryRows = categoryRows.Items || categoryRows.items || [];
+      try {
+        const categoryResponse = await fetch("http://167.253.96.220:8001/api/categories",{headers:headersUpstream,signal:AbortSignal.timeout(12000)});
+        if (categoryResponse.ok) {
+          const categoryData = await categoryResponse.json();
+          categoryRows = Array.isArray(categoryData) ? categoryData : (categoryData.Data || categoryData.data || []);
+          if (!Array.isArray(categoryRows) && categoryRows && typeof categoryRows === "object") categoryRows = categoryRows.Items || categoryRows.items || [];
+        }
+      } catch (categoryError) {
+        console.warn("[catalog_category_sync_skipped]",String(categoryError?.cause?.code||categoryError?.message||"unavailable"));
       }
       const categoryMap = new Map(categoryRows.filter(x=>x&&x.ID).map(x=>[String(x.ID),String(x.Name||x.Title||"其他商品")]));
       const items = rows.filter(x=>x&&String(x.ID||x.LinkId||"").trim()).map(x=>{
         const id=String(x.ID||x.LinkId).trim(),price=Number(x.Price||0),stock=Math.max(0,Number(x.InStock||0)),sale=x.IsOnSale===true;
-        return {product_id:id,supplier_product_id:id,name:String(x.Name||"未命名商品"),category_id:String(x.CategoryId||""),category_name:categoryMap.get(String(x.CategoryId||""))||"其他商品",price_cny:Number.isFinite(price)?price:0,price_usdt:Math.round(price/8*10000)/10000,stock,is_on_sale:sale,is_local_inventory:false,purchasable:sale&&stock>0,source:x,updated_at:now};
+        return {product_id:id,supplier_product_id:id,name:String(x.Name||"未命名商品"),category_id:String(x.CategoryId||""),category_name:categoryMap.get(String(x.CategoryId||""))||String(x.CategoryName||x.Category||"其他商品"),price_cny:Number.isFinite(price)?price:0,price_usdt:Math.round(price/8*10000)/10000,stock,is_on_sale:sale,is_local_inventory:false,purchasable:sale&&stock>0,source:x,updated_at:now};
       });
       const sellableCount=items.filter(x=>x.is_on_sale&&x.stock>0).length;
       await db.begin(async tx => {
@@ -337,8 +339,9 @@ async function handleInternal(method, url, headers, rawBody, db) {
       });
       return {status:200,body:{ok:true,count:items.length,sellable:sellableCount,updated_at:now}};
     } catch (error) {
-      const message=String(error?.message||"catalog_sync_failed").slice(0,120);
+      const message=[error?.message,error?.cause?.code,error?.cause?.message].filter(Boolean).join(": ").slice(0,180)||"catalog_sync_failed";
       await db.unsafe("INSERT INTO catalog_sync_runs(attempted_at,status,product_count,category_count,active_count,error) VALUES($1,'failed',0,0,0,$2)",[new Date().toISOString(),message]).catch(()=>null);
+      console.error("[catalog_sync_failed]",message);
       return {status:503,body:{ok:false,error:message}};
     }
   }
