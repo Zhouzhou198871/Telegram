@@ -232,7 +232,7 @@ test("recharge history labels estimated credit instead of implying unpaid orders
 
 test("recharge minimum is ¥10 and the 5 percent bonus is proportional on the full amount", () => {
   assert.match(worker, /cents<1000/);
-  assert.match(worker, /Math\.round\(cents \* 0\.05\)/);
+  assert.match(worker, /Math\.round\(cents\*0\.05\)/);
   assert.match(read("recharge.html"), /min="10\.00"/);
   assert.match(read("recharge.html"), /充值 ¥10 赠送 ¥0\.50/);
   assert.match(read("recharge.html"), /充值 ¥100 赠送 ¥5\.00/);
