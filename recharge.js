@@ -81,9 +81,10 @@
   }
   function renderFinalOrder(order) {
     if(expiryTimer){clearInterval(expiryTimer);expiryTimer=null;}
-    $("resultTitle").textContent=order.status==="paid"?"支付成功，充值已入账":order.status==="expired"?"充值订单已过期":"充值订单支付失败";
+    $("resultTitle").textContent=order.status==="paid"?"支付成功，充值已入账":order.error_code==="payment_received_after_expiry"?"付款超时到账，充值未入账":order.status==="expired"?"充值订单已过期":"充值订单支付失败";
     $("resultText").textContent=order.status==="paid"
       ?"订单 "+order.order_id+" 已由晴天支付中心确认到账，本金与 5% 赠送已自动入账。"
+      :order.error_code==="payment_received_after_expiry"?"订单 "+order.order_id+" 的付款到账时间超过 120 秒有效期，充值未入账。请联系客服处理退款。"
       :"订单 "+order.order_id+" 当前状态："+(order.status==="expired"?"已过期":"支付失败")+"。如需继续充值，请重新创建订单。";
     $("paymentQr").hidden=true;$("checkoutLink").hidden=true;$("contact").hidden=true;$("result").hidden=false;
   }
