@@ -1219,6 +1219,7 @@ async function userProductPayments(request, env, orderId = "") {
     if(!productId||productId.length>100) return reply(request,env,{ok:false,error:"invalid_product"},400);
     const existingOrder=await env.DB.prepare("SELECT * FROM product_payment_orders WHERE user_id=? AND idempotency_key=?").bind(claims.sub,idempotencyKey).first();
     const existingOrderReply=(row)=>{
+      if(String(row.product_id)!==productId||String(row.payment_method||"ALIPAY")!==paymentMethod) return reply(request,env,{ok:false,error:"idempotency_key_reused"},409);
       if(row.status==="pending"&&row.qingtianpay_order_no) return reply(request,env,{ok:true,order:{order_id:String(row.order_id),product_id:String(row.product_id),amount_cny:Number(row.amount_cny).toFixed(2),payment_method:String(row.payment_method||paymentMethod),status:"pending",qingtianpay_order_no:row.qingtianpay_order_no,checkout_url:row.checkout_url||null,qr_image_url:row.qr_image_url||null,qr_content:row.qr_content||null,payment_amount_usdt:row.payment_amount_usdt||null,payment_rate:row.payment_rate||null,payment_address:row.payment_address||null,payment_expires_at:Number(row.payment_expires_at||0)}});
       return reply(request,env,{ok:false,error:row.status==="creating"?"order_creation_in_progress":"idempotent_order_unavailable",order_id:String(row.order_id),status:String(row.status)},409);
     };
