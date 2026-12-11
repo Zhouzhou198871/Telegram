@@ -1177,8 +1177,12 @@ async function userProductPayments(request, env, orderId = "") {
     const product=await env.DB.prepare("SELECT product_id,supplier_product_id,name,price_cny,price_usdt,stock,is_on_sale,purchasable,is_local_inventory,updated_at FROM shop_catalog WHERE product_id=?").bind(productId).first();
     if(!product||!product.is_on_sale||Number(product.stock||0)<1||!product.purchasable) return reply(request,env,{ok:false,error:"product_unavailable"},409);
     if(!product.is_local_inventory&&Math.floor(Date.now()/1000)-Number(product.updated_at||0)>2400) return reply(request,env,{ok:false,error:"catalog_stale"},409);
-    const supplierCny=Number(product.price_cny),amountCny=(supplierCny*RETAIL_PRICE_MULTIPLIER).toFixed(2);
-    if(!Number.isFinite(supplierCny)||supplierCny<=0||Number(amountCny)<=0) return reply(request,env,{ok:false,error:"invalid_product_price"},503);
+    const supplierCny=Number(product.price_cny);
+    const retailCny=Number(product.price_usdt)>0
+      ? Number(product.price_usdt)*INTERNAL_CNY_PER_USDT*RETAIL_PRICE_MULTIPLIER
+      : supplierCny*RETAIL_PRICE_MULTIPLIER;
+    const amountCny=retailCny.toFixed(2);
+    if(!Number.isFinite(supplierCny)||supplierCny<=0||!Number.isFinite(retailCny)||retailCny<=0||Number(amountCny)<=0) return reply(request,env,{ok:false,error:"invalid_product_price"},503);
     const orderId=crypto.randomUUID(),now=Math.floor(Date.now()/1000);
     await env.DB.prepare("INSERT INTO product_payment_orders(order_id,user_id,product_id,supplier_product_id,amount_cny,expected_price_cny,expected_price_usdt,status,created_at,updated_at,payment_method) VALUES(?,?,?,?,?,?,?,'pending',?,?,?)")
       .bind(orderId,claims.sub,productId,String(product.supplier_product_id||product.product_id),amountCny,String(product.price_cny),String(product.price_usdt),now,now,paymentMethod).run();
@@ -1845,7 +1849,7 @@ export default {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(request, env) });
     try {
-      const fxPaths = new Set(["/api/user/info","/api/user/referrals","/api/products","/api/product-detail","/api/user/orders","/api/user/withdrawals","/api/user/api-billing","/api/user/api-keys","/api/v1/account","/api/v1/products","/api/v1/orders"]);
+      const fxPaths = new Set(["/api/user/info","/api/user/referrals","/api/products","/api/product-detail","/api/user/orders","/api/user/product-payments","/api/user/withdrawals","/api/user/api-billing","/api/user/api-keys","/api/v1/account","/api/v1/products","/api/v1/orders"]);
       if (fxPaths.has(url.pathname) || url.pathname === "/api/buy" || /^\/api\/buy\//.test(url.pathname)) {
         try { await refreshUsdtCnyRate(); }
         catch { return reply(request, env, { ok:false, error:"exchange_rate_unavailable", message:"实时汇率暂不可用，请稍后重试。" }, 503); }
