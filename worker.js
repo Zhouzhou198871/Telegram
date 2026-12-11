@@ -764,6 +764,7 @@ async function buy(request, env) {
 }
 
 async function userOrders(request, env) {
+  await ensureWebPurchaseFxSchema(env);
   let claims;
   try { claims = await verifyToken(request, env); }
   catch (e) { return reply(request, env, { ok: false, error: e.message }, 401); }
@@ -1283,6 +1284,7 @@ async function publicApiProducts(request,env,productId=null) {
   return reply(request,env,{ok:true,count:publicItems.length,updated_at:payload.updated_at,catalog_stale:payload.catalog_stale,items:publicItems});
 }
 async function publicApiOrders(request,env) {
+  await ensureWebPurchaseFxSchema(env);
   const endpoint="/api/v1/orders",auth=await apiKeyContext(request,env,endpoint);if(auth.error)return auth.error;
   if(request.method==="GET"){
     const rows=await env.DB.prepare("SELECT p.order_id,p.product_id,p.amount_units,p.status,p.error_code,p.created_at,p.updated_at,c.name AS product_name FROM web_purchases p LEFT JOIN shop_catalog c ON c.product_id=p.product_id WHERE p.user_id=? ORDER BY p.created_at DESC LIMIT 100").bind(auth.row.user_id).all();
