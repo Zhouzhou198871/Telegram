@@ -603,6 +603,38 @@ async function loadProducts() {
 
 
 
+
+function renderSupplierDescription(container, html) {
+  const parsed = new DOMParser().parseFromString(String(html || ""), "text/html");
+  const allowed = new Set(["H2","H3","H4","P","UL","OL","LI","STRONG","B","EM","I","BR","A","BLOCKQUOTE","CODE","PRE"]);
+  const copyNode = (source, target) => {
+    if (source.nodeType === Node.TEXT_NODE) {
+      target.appendChild(document.createTextNode(source.nodeValue || ""));
+      return;
+    }
+    if (source.nodeType !== Node.ELEMENT_NODE) return;
+    const tag = source.tagName.toUpperCase();
+    if (!allowed.has(tag)) {
+      for (const child of source.childNodes) copyNode(child, target);
+      return;
+    }
+    const node = document.createElement(tag.toLowerCase());
+    if (tag === "A") {
+      const href = String(source.getAttribute("href") || "");
+      if (href.startsWith("https://")) {
+        node.href = href;
+        node.target = "_blank";
+        node.rel = "noopener noreferrer";
+      }
+    }
+    for (const child of source.childNodes) copyNode(child, node);
+    target.appendChild(node);
+  };
+  container.replaceChildren();
+  for (const child of parsed.body.childNodes) copyNode(child, container);
+  return container.childNodes.length > 0;
+}
+
 function openProductDetailModal(item) {
   if (!item || typeof item !== "object") return;
   let modal = $("productDetailModal");
@@ -725,6 +757,7 @@ function openProductDetailModal(item) {
   actions.append(cancel, buy);
   card.append(close, media, category, title, badges, infoTitle, infoSection, descriptionTitle, description, pricePanel, paymentSection, actions);
   modal.replaceChildren(card);
+  modal.dataset.productId = String(item.product_id || "");
   modal.hidden = false;
   close.focus();
   if (modal._escapeHandler) document.removeEventListener("keydown", modal._escapeHandler);
@@ -732,6 +765,36 @@ function openProductDetailModal(item) {
     if (event.key === "Escape" && !modal.hidden) closeModal();
   };
   document.addEventListener("keydown", modal._escapeHandler);
+
+  // Load the matching supplier SKU's complete description after the modal opens.
+  // A late response from a previously opened product must never overwrite this modal.
+  description.textContent = "正在同步该商品的完整详情…";
+  const requestedProductId = String(item.product_id || "");
+  api("/api/product-detail?id=" + encodeURIComponent(requestedProductId)).then(result => {
+    if (modal.hidden || modal.dataset.productId !== requestedProductId || !result?.ok || !result.item) return;
+    const detail = result.item;
+    title.textContent = cleanProductTitle(detail.name || item.name);
+    category.textContent = "商品分类 · " + String(detail.category || item.category || "数字商品");
+    const hasDescription = renderSupplierDescription(description, detail.description_html);
+    if (!hasDescription) description.textContent = "该商品暂未提供详细文字说明，请以商品名称、分类及页面标注的售价为准。";
+    const values = infoSection.querySelectorAll(".product-detail-modal-info-value");
+    if (values[0]) values[0].textContent = cleanProductTitle(detail.name || item.name);
+    if (values[1]) values[1].textContent = String(detail.category || item.category || "数字商品");
+    if (values[3]) values[3].textContent = detail.purchasable ? "有货，可下单" : "暂不可购买";
+    item.description_html = String(detail.description_html || "");
+    item.purchasable = detail.purchasable === true;
+    item.price_verified = detail.price_verified === true;
+    item.price_cny = detail.price_cny;
+    const verified = detail.price_verified === true;
+    price.textContent = verified ? formatPrice(detail.price_cny) : "价格待核验";
+    status.textContent = detail.purchasable && verified ? "当前商品可下单" : "当前商品暂不可下单，目录或价格信息尚待核实";
+    buy.disabled = !detail.purchasable || !verified;
+    buy.textContent = buy.disabled ? "暂不可购买" : "立即购买";
+  }).catch(() => {
+    if (!modal.hidden && modal.dataset.productId === requestedProductId) {
+      description.textContent = "商品详细说明暂时无法读取，请稍后重新打开详情。";
+    }
+  });
 }
 
 function openProductSubpage(productId, view = "product") {
