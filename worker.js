@@ -1071,7 +1071,7 @@ async function deliverPaidProductOrder(env, orderId) {
 }
 function qingtianPaidAtUnix(value,fallback) {
   if(value===null||value===undefined||value==="") return fallback;
-  if(typeof value==="number"||/^\\d+(?:\\.\\d+)?$/.test(String(value))) { const n=Number(value); return Math.floor(n>100000000000?n/1000:n); }
+  if(typeof value==="number"||/^\d+(?:\.\d+)?$/.test(String(value))) { const n=Number(value); return Math.floor(n>100000000000?n/1000:n); }
   const parsed=Date.parse(String(value)); return Number.isFinite(parsed)?Math.floor(parsed/1000):fallback;
 }
 async function reconcileProductPayment(env, order) {
@@ -1091,7 +1091,7 @@ async function reconcileProductPayment(env, order) {
       return await deliverPaidProductOrder(env,order.order_id);
     }
     if(["closed","expired","cancelled"].includes(status)) {
-      await env.DB.prepare("UPDATE product_payment_orders SET status='failed',error_code='payment_order_expired',updated_at=? WHERE order_id=? AND status='pending'").bind(now,order.order_id).run();
+      await env.DB.prepare("UPDATE product_payment_orders SET status='expired',error_code='payment_order_expired',updated_at=? WHERE order_id=? AND status='pending'").bind(now,order.order_id).run();
       return await env.DB.prepare("SELECT * FROM product_payment_orders WHERE order_id=?").bind(order.order_id).first();
     }
   } catch {}
