@@ -2,7 +2,7 @@
 (() => {
   const TOKEN_KEY="qingtian_shop_token", $=id=>document.getElementById(id);
   const state={rows:[],page:1,pageSize:20,total:0,loading:false};
-  const labels={reserved:"已受理",pending:"处理中",delivered:"已交付",refunded:"已退款",failed:"处理失败"};
+  const labels={creating:"创建中",pending:"待付款",paid:"已付款",pending_delivery:"采购中",processing:"采购中",reserved:"已受理",delivered:"已交付",refunded:"已退款",failed:"处理失败",expired:"已过期",delivery_failed:"交付待处理"};
   const money=v=>"¥"+Number(v||0).toFixed(2);
   const date=v=>v?new Date(Number(v)*1000).toLocaleString("zh-CN",{hour12:false}):"—";
   function node(tag,cls,text){const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=String(text);return el;}
@@ -18,11 +18,11 @@
     const root=$("ordersList");root.replaceChildren();$("ordersCount").textContent=String(state.total);
     if(!state.rows.length){root.append(node("div","orders-state","目前还没有订单。选购商品并成功提交后，订单记录会显示在这里。"));$("ordersPagination").replaceChildren();return;}
     state.rows.forEach(o=>{
-      const href="./order-detail.html?trade_no="+encodeURIComponent(o.order_id||"");
+      const href=o.payment_method==="账户余额"?"./order-detail.html?trade_no="+encodeURIComponent(o.order_id||""):"./order-detail.html?payment_order="+encodeURIComponent(o.order_id||"");
       const card=node("article","order-card"),head=node("div","order-card-head"),title=node("a","order-product-title",o.product_name||"数字商品");
       title.href=href;head.append(title,node("span","order-status "+statusClass(o.status),status(o.status)));
       const created=node("div","order-created","下单时间："+date(o.created_at)),body=node("div","order-card-body"),fields=node("div","order-fields");
-      [["订单编号",o.order_id||"—"],["订单状态",status(o.status)],["支付方式","账户余额"],["更新时间",date(o.updated_at)]].forEach(([k,v])=>{const row=node("div","order-field");row.append(node("span","order-field-label",k+"："),node("strong","order-field-value",v));fields.append(row);});
+      [["订单编号",o.order_id||"—"],["订单状态",status(o.status)],["支付方式",o.payment_method||"账户余额"],["更新时间",date(o.updated_at)]].forEach(([k,v])=>{const row=node("div","order-field");row.append(node("span","order-field-label",k+"："),node("strong","order-field-value",v));fields.append(row);});
       const right=node("div","order-card-right");right.append(node("span","order-amount-label","实付金额"),node("strong","order-amount",money(o.amount_cny)));
       const btn=node("a","order-view-button","查看订单详情");btn.href=href;right.append(btn);body.append(fields,right);card.append(head,created,body);root.append(card);
     });
