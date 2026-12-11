@@ -526,3 +526,12 @@ test("Alipay timely payments survive a local expiry-sweep race without accepting
   assert.match(jsapi,/error_code==="payment_order_expired"/);
   assert.match(jsapi,/!p\.gmt_payment/);
 });
+
+test("manual admin recharge confirmation cannot bypass the 120-second order deadline", () => {
+  const source=read("worker.js");
+  const start=source.indexOf("async function confirmRecharge(");
+  const end=source.indexOf("const ADMIN_ROOT_EMAIL",start);
+  const confirm=source.slice(start,end);
+  assert.match(confirm,/created_at\+120>=\?/);
+  assert.match(confirm,/constantTimeStringEqual\(request\.headers\.get\("X-Admin-Key"\)/);
+});
