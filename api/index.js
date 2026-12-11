@@ -205,7 +205,7 @@ async function handleInternal(method, url, headers, rawBody, db) {
       seen.add(id);
       const onSale = p.is_on_sale === true;
       const active = onSale && stock > 0 && cost > 0;
-      const sell = Math.round((cost / 4) * 10000) / 10000;
+      const sell = Math.round((cost / 8) * 10000) / 10000;
       const status = !onSale ? "off_sale" : stock > 0 ? "in_stock" : "out_of_stock";
       const productUrl = "https://dahaoshang.com/#/product/" + encodeURIComponent(id);
       const variants = JSON.stringify(Array.isArray(p.variants) ? p.variants : []);
@@ -288,7 +288,7 @@ async function handleInternal(method, url, headers, rawBody, db) {
       const categoryMap = new Map(categoryRows.filter(x=>x&&x.ID).map(x=>[String(x.ID),String(x.Name||x.Title||"其他商品")]));
       const items = rows.filter(x=>x&&String(x.ID||x.LinkId||"").trim()).map(x=>{
         const id=String(x.ID||x.LinkId).trim(),price=Number(x.Price||0),stock=Math.max(0,Number(x.InStock||0)),sale=x.IsOnSale===true;
-        return {product_id:id,supplier_product_id:id,name:String(x.Name||"未命名商品"),category_id:String(x.CategoryId||""),category_name:categoryMap.get(String(x.CategoryId||""))||"其他商品",price_cny:Number.isFinite(price)?price:0,price_usdt:Math.round(price/4*10000)/10000,stock,is_on_sale:sale,is_local_inventory:false,purchasable:sale&&stock>0,source:x,updated_at:now};
+        return {product_id:id,supplier_product_id:id,name:String(x.Name||"未命名商品"),category_id:String(x.CategoryId||""),category_name:categoryMap.get(String(x.CategoryId||""))||"其他商品",price_cny:Number.isFinite(price)?price:0,price_usdt:Math.round(price/8*10000)/10000,stock,is_on_sale:sale,is_local_inventory:false,purchasable:sale&&stock>0,source:x,updated_at:now};
       });
       for(let i=0;i<items.length;i+=500){
         const json=JSON.stringify(items.slice(i,i+500)).replace(/'/g,"''");
