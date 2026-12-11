@@ -2,6 +2,9 @@ import { storefrontIconUrl } from "./product-icons.js";
 
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 
+// Fixed server-side retail rule. Not configurable through env, database, or admin APIs.
+const RETAIL_PRICE_MULTIPLIER = 2;
+
 function corsHeaders(request, env) {
   const origin = request.headers.get("Origin") || "";
   const allowedOrigins = new Set([
@@ -482,7 +485,7 @@ async function products(request, env) {
       // Storefront exposes retail prices in CNY only; supplier USD-equivalent values stay server-side.
       stock: Number(row.stock || 0),
       quantity: Number(row.stock || 0),
-      price_cny: (Number(row.price_usdt) > 0 ? Number(row.price_usdt) * INTERNAL_CNY_PER_USDT * 2 : Number(row.price_cny || 0) * 2).toFixed(2),
+      price_cny: (Number(row.price_usdt) > 0 ? Number(row.price_usdt) * INTERNAL_CNY_PER_USDT * RETAIL_PRICE_MULTIPLIER : Number(row.price_cny || 0) * RETAIL_PRICE_MULTIPLIER).toFixed(2),
       currency: "CNY",
       is_local_inventory: Boolean(row.is_local_inventory),
       price_verified: Boolean(row.is_local_inventory) || !catalogStale,
@@ -574,7 +577,7 @@ async function productDetail(request, env) {
 
     const catalogUpdatedAt = Number(row.updated_at || 0);
     const catalogStale = !catalogUpdatedAt || now - catalogUpdatedAt > 2400;
-    const retailPrice = Number(row.price_usdt) > 0 ? Number(row.price_usdt) * INTERNAL_CNY_PER_USDT * 2 : Number(row.price_cny || 0) * 2;
+    const retailPrice = Number(row.price_usdt) > 0 ? Number(row.price_usdt) * INTERNAL_CNY_PER_USDT * RETAIL_PRICE_MULTIPLIER : Number(row.price_cny || 0) * RETAIL_PRICE_MULTIPLIER;
     return reply(request, env, {
       ok: true,
       item: {
@@ -681,7 +684,7 @@ async function buy(request, env) {
   }
   if (!product.purchasable) return reply(request, env, { ok: false, error: "product_not_enabled_for_purchase" }, 409);
   await ensureWebPurchaseFxSchema(env);
-  const amount = amountUnits((Number(product.price_usdt) * 2).toFixed(4));
+  const amount = amountUnits((Number(product.price_usdt) * RETAIL_PRICE_MULTIPLIER).toFixed(4));
   if (!amount) return reply(request, env, { ok: false, error: "invalid_product_price" }, 503);
 
   let purchase = await env.DB.prepare(
@@ -1042,7 +1045,7 @@ async function userProductPayments(request, env, orderId = "") {
     const product=await env.DB.prepare("SELECT product_id,supplier_product_id,name,price_cny,price_usdt,stock,is_on_sale,purchasable,is_local_inventory,updated_at FROM shop_catalog WHERE product_id=?").bind(productId).first();
     if(!product||!product.is_on_sale||Number(product.stock||0)<1||!product.purchasable) return reply(request,env,{ok:false,error:"product_unavailable"},409);
     if(!product.is_local_inventory&&Math.floor(Date.now()/1000)-Number(product.updated_at||0)>2400) return reply(request,env,{ok:false,error:"catalog_stale"},409);
-    const supplierCny=Number(product.price_cny),amountCny=(supplierCny*2).toFixed(2);
+    const supplierCny=Number(product.price_cny),amountCny=(supplierCny*RETAIL_PRICE_MULTIPLIER).toFixed(2);
     if(!Number.isFinite(supplierCny)||supplierCny<=0||Number(amountCny)<=0) return reply(request,env,{ok:false,error:"invalid_product_price"},503);
     const orderId=crypto.randomUUID(),now=Math.floor(Date.now()/1000);
     await env.DB.prepare("INSERT INTO product_payment_orders(order_id,user_id,product_id,supplier_product_id,amount_cny,expected_price_cny,expected_price_usdt,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'pending',?,?)")
