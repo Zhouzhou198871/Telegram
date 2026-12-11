@@ -497,13 +497,13 @@ function drawFilteredProducts() {
     if (description) card.appendChild(safeText("p", "product-description", description, ""));
     const meta = document.createElement("div");
     meta.className = "product-meta";
-    const priceAvailable = item.catalog_verified !== false && item.price_verified === true && item.legacy_migrated !== true;
+    const priceAvailable = Number.isFinite(Number(item.price_cny)) && Number(item.price_cny) > 0;
     const priceWrap = document.createElement("div");
     priceWrap.className = "product-price-wrap";
     priceWrap.appendChild(safeText("div", "product-price-label", "售价"));
-    priceWrap.appendChild(safeText("div", "product-price", priceAvailable ? formatPrice(item.price_cny) : "暂未核验"));
+    priceWrap.appendChild(safeText("div", "product-price", priceAvailable ? formatPrice(item.price_cny) : "价格暂不可用"));
     meta.appendChild(priceWrap);
-    if (!priceAvailable) priceWrap.appendChild(safeText("div","product-price-status","价格信息待核实，暂不支持下单"));
+    
     card.appendChild(meta);
     const buyButton = document.createElement("button");
     buyButton.type = "button";
@@ -729,9 +729,9 @@ function renderProductSubpage() {
   const detailBadges = document.createElement("div");
   detailBadges.className = "product-badges product-detail-badges";
   appendProductBadges({appendChild: node => detailBadges.appendChild(node)}, item);
-  const detailPriceAvailable = item.catalog_verified !== false && item.price_verified === true && item.legacy_migrated !== true;
+  const detailPriceAvailable = Number.isFinite(Number(item.price_cny)) && Number(item.price_cny) > 0;
   const priceLabel = safeText("div", "product-price-label", "售价");
-  const price = safeText("div", "product-detail-price", detailPriceAvailable ? formatPrice(item.price_cny) : "暂未核验");
+  const price = safeText("div", "product-detail-price", detailPriceAvailable ? formatPrice(item.price_cny) : "价格暂不可用");
   
   const descriptionTitle = safeText("h2", "product-detail-section-title", "商品描述");
   const description = document.createElement("div");
@@ -760,7 +760,7 @@ function renderProductSubpage() {
   addDetailInfo("商品状态", item.purchasable === true ? "可购买" : "暂不可购买");
   addDetailInfo("单次购买限制", "正在读取购买限制…");
   const detailLoadStatus = safeText("p", "product-detail-load-status", "正在加载商品详情…");
-  card.append(category, title, detailBadges, detailInfo, priceLabel, price, ...(detailPriceAvailable ? [] : [safeText("p", "product-price-status product-detail-price-status", "价格信息待核实，暂不支持下单")]), descriptionTitle, description, detailLoadStatus);
+  card.append(category, title, detailBadges, detailInfo, priceLabel, price, descriptionTitle, description, detailLoadStatus);
 
   let paymentAmountNode = null;
   if (view === "product") {
@@ -847,7 +847,7 @@ function renderProductSubpage() {
       description.textContent = "商品详细说明暂未提供，请以商品名称及规格信息为准。";
     }
     const verified = detail.price_verified === true;
-    price.textContent = verified ? formatPrice(detail.price_cny) : "价格待核验";
+    price.textContent = Number.isFinite(Number(detail.price_cny)) && Number(detail.price_cny) > 0 ? formatPrice(detail.price_cny) : "价格暂不可用";
     item.price_cny = detail.price_cny;
     item.price_verified = verified;
     item.purchasable = detail.purchasable === true;
