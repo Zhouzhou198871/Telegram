@@ -130,3 +130,61 @@ test("referral reward details use the original order exchange rate and paginate 
   assert.match(source, /order_amount_cny:/);
   assert.match(source, /commission_rate: "5%"/);
 });
+
+
+test("all six customer account pages preserve their headings, navigation, and shared layout", () => {
+  const pages = [
+    ["orders.html","orders","我的订单","orders.js"],
+    ["profile.html","profile","账户信息","profile.js"],
+    ["invite.html","invite","邀请奖励","invite.js"],
+    ["workbench.html","workbench","API 开放工作台","workbench.js"],
+    ["recharge.html","recharge","账户充值","recharge.js"],
+    ["withdraw.html","withdraw","账户余额提现","withdraw.js"]
+  ];
+  const links = ["shop.html","orders.html","profile.html","invite.html","workbench.html","recharge.html","withdraw.html"];
+  for (const [path,page,heading,scriptName] of pages) {
+    const html=read(path);
+    assert.match(html,new RegExp('data-page="' + page + '"'),path+" page identity");
+    assert.ok(html.includes(heading),path+" heading");
+    assert.match(html,/account-pages\.css/,path+" shared layout");
+    assert.ok(html.includes(scriptName),path+" behavior script");
+    for (const link of links) assert.ok(html.includes('./' + link),path+" navigation "+link);
+  }
+});
+
+test("account page JavaScript entrypoints parse without syntax errors", () => {
+  for (const path of ["orders.js","order-detail.js","profile.js","invite.js","workbench.js","recharge.js","withdraw.js"]) {
+    assert.doesNotThrow(() => new Function(read(path)),path+" syntax");
+  }
+});
+
+test("referral page shows detailed 5 percent rewards with eight rows per page", () => {
+  const html=read("invite.html"),script=read("invite.js");
+  assert.match(html,/好友昵称/);
+  assert.match(html,/好友 ID/);
+  assert.match(html,/消费金额/);
+  assert.match(html,/比例/);
+  assert.match(script,/pageSize|const limit = 8/);
+  assert.match(script,/api\/user\/referrals\?page=/);
+});
+
+test("withdrawal minimum and full-balance behavior match the server rule", () => {
+  const html=read("withdraw.html"),script=read("withdraw.js"),source=read("worker.js");
+  assert.match(html,/最低提现金额为 ¥100/);
+  assert.match(script,/const MINIMUM=100/);
+  assert.match(source,/Math\.ceil\(100 \/ INTERNAL_CNY_PER_USDT \* 10000\)/);
+  assert.match(script,/balance<MINIMUM/);
+});
+
+test("public API workbench does not display stock or upstream verification fields", () => {
+  const html=read("workbench.html"),script=read("workbench.js");
+  assert.doesNotMatch(html,/price_usdt|库存数量|实时库存|price_verified/);
+  assert.doesNotMatch(script,/\["库存"|price_verified|available_quantity/);
+  assert.match(script,/\["商品","商品编号","商城售价","购买状态"\]/);
+});
+
+test("recharge history labels estimated credit instead of implying unpaid orders were credited", () => {
+  assert.match(read("recharge.html"),/预计到账/);
+  assert.match(read("recharge.js"),/每满 ¥10 赠送 ¥0\.50/);
+  assert.match(read("recharge.js"),/支付失败/);
+});
