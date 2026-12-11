@@ -62,8 +62,11 @@
       if(!expiresAt)return;
       const remain=Math.max(0,expiresAt-Math.floor(Date.now()/1000));
       const mm=String(Math.floor(remain/60)).padStart(2,"0"),ss=String(remain%60).padStart(2,"0");
-      $("resultText").textContent=detail+(remain>0?" 支付剩余时间："+mm+":"+ss:" 支付订单已超时，收款码和收银台入口已关闭，请重新创建订单。");
-      if(remain===0){$("paymentQr").hidden=true;$("checkoutLink").hidden=true;}
+      if(remain>0) $("resultText").textContent=detail+" 支付剩余时间："+mm+":"+ss;
+      else {
+        $("resultText").textContent="安全提示：本充值订单已超过 120 秒有效期并作废，收款码和收银台入口已关闭。请勿继续转账；如已转账，请联系客服并提供订单号："+activeOrderId+"。";
+        $("paymentQr").hidden=true;$("checkoutLink").hidden=true;
+      }
     };
     updateExpiry();
     if(expiresAt>Math.floor(Date.now()/1000))expiryTimer=setInterval(updateExpiry,1000);
