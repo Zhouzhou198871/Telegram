@@ -850,7 +850,7 @@ function renderProductSubpage() {
       const status=safeText("p","product-payment-notice","订单尚未创建。");
       const createButton=safeText("button","primary-button","生成支付宝收款码");
       createButton.type="button";
-      createButton.addEventListener("click",async()=>{
+      createButton.onclick=async()=>{
         createButton.disabled=true;
         createButton.textContent="正在创建订单…";
         status.textContent="正在向支付接口申请收款码…";
@@ -883,7 +883,7 @@ function renderProductSubpage() {
           createButton.disabled=false;
           createButton.textContent="重新生成收款码";
         }
-      });
+      };
       card.append(methodTitle,amount,note,createButton,qrPanel,status,backToDetail);
     } else {
       const note=safeText("p","product-payment-notice","USDT（TRC20）收款地址与链上到账监听尚未配置完成，当前暂不开放，不会显示或生成未验证的收款地址。");
