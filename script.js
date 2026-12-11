@@ -760,7 +760,7 @@ function renderProductSubpage() {
   addDetailInfo("商品状态", item.purchasable === true ? "可购买" : "暂不可购买");
   addDetailInfo("单次购买限制", "正在读取购买限制…");
   const detailLoadStatus = safeText("p", "product-detail-load-status", "正在加载商品详情…");
-  card.append(category, title, detailBadges, detailInfo, priceLabel, price, ...(detailPriceAvailable ? [] : [safeText("p", "product-price-status product-detail-price-status", "价格信息待核实，暂不支持下单")]), sku, descriptionTitle, description, detailLoadStatus);
+  card.append(category, title, detailBadges, detailInfo, priceLabel, price, ...(detailPriceAvailable ? [] : [safeText("p", "product-price-status product-detail-price-status", "价格信息待核实，暂不支持下单")]), descriptionTitle, description, detailLoadStatus);
 
   let paymentAmountNode = null;
   if (view === "product") {
