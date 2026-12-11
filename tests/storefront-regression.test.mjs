@@ -188,3 +188,13 @@ test("recharge history labels estimated credit instead of implying unpaid orders
   assert.match(read("recharge.js"),/每满 ¥10 赠送 ¥0\.50/);
   assert.match(read("recharge.js"),/支付失败/);
 });
+
+test("account pages centralize expired-session handling and keep API key feedback accessible", () => {
+  const profilePage = read("profile.js");
+  const workbenchPage = read("workbench.js");
+  const workbenchHtml = read("workbench.html");
+  assert.match(profilePage, /response\.status === 401 \|\| \["auth_required","invalid_token","token_expired","token_revoked"\]/);
+  assert.match(workbenchHtml, /id="wbActionMessage"[^>]*role="status"[^>]*aria-live="polite"/);
+  assert.doesNotMatch(workbenchPage, /alert\(/);
+  assert.match(workbenchPage, /actionMessage\(/);
+});
