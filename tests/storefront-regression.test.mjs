@@ -28,9 +28,9 @@ test("detail page hydrates only from the requested supplier SKU", () => {
   assert.match(script, /String\(result\.item\.product_id \|\| ""\) !== requestedProductId/);
   assert.match(script, /const detailDescription = detail\.description_html \|\| detail\.description \|\| detail\.description_zh \|\| detail\.summary \|\| item\.description \|\| item\.description_zh \|\| item\.summary \|\| ""/);
   assert.match(script, /renderSupplierDescription\(description, detailDescription\)/);
-  assert.match(script, /上游暂未提供该商品的详细说明/);
-  assert.match(script, /setInfo\("库存状态"/);
-  assert.doesNotMatch(script, /库存数量|setInfo\("库存数量"/);
+  assert.match(script, /商品详细说明暂未提供/);
+  assert.match(script, /setInfo\("商品状态"/);
+  assert.doesNotMatch(script, /库存数量|setInfo\("库存数量"|product-detail-sku|商品编号/);
   assert.match(script, /setInfo\("单次购买限制"/);
 });
 
