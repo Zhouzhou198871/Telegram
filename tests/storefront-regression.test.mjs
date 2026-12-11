@@ -51,7 +51,7 @@ test("supplier detail API uses the real upstream SKU endpoint and cache", () => 
   assert.match(worker, /payload\?\.Data/);
   assert.match(worker, /Description: String\(source\.Description \|\| ""\)/);
   assert.match(worker, /now - Number\(cachedDetail\.cached_at\) < 1800/);
-  assert.match(worker, /price_cny: \(basePrice \* 2\)\.toFixed\(2\)/);
+  assert.match(worker, /price_cny: \(Number\(row\.price_usdt\) > 0 \? Number\(row\.price_usdt\) \* INTERNAL_CNY_PER_USDT \* 2 : Number\(row\.price_cny \|\| 0\) \* 2\)\.toFixed\(2\)/);
 });
 
 test("SSR cache key and static shop assets stay in sync", () => {
@@ -82,4 +82,14 @@ test("product detail endpoint requires a user token and does not expose supplier
   assert.doesNotMatch(source, /supplier_product_id:\s*String/);
   assert.doesNotMatch(source, /stock:\s*Number/);
   assert.match(script, /headers\.set\("Authorization", "Bearer " \+ token\(\)\)/);
+});
+
+test("storefront uses a live USDT/CNY quote and snapshots the rate for balance orders", () => {
+  assert.match(worker, /api\.coingecko\.com\/api\/v3\/simple\/price\?ids=tether&vs_currencies=cny/);
+  assert.match(worker, /const fxPaths = new Set\(\[.*"\/api\/user\/api-keys"/);
+  assert.match(worker, /ALTER TABLE web_purchases ADD COLUMN IF NOT EXISTS exchange_rate_cny/);
+  assert.match(worker, /exchange_rate_cny\) SELECT .*INTERNAL_CNY_PER_USDT/);
+  assert.match(worker, /Number\(row\.exchange_rate_cny \|\| INTERNAL_CNY_PER_USDT\)/);
+  assert.doesNotMatch(worker, /const INTERNAL_CNY_PER_USDT = 4/);
+  assert.doesNotMatch(script, /Number\(user\.balance \|\| 0\) \* 4/);
 });
