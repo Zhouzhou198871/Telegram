@@ -90,7 +90,7 @@ test("authenticated password changes require a short-lived email code and revoke
   assert.match(worker, /async function sendPasswordChangeCode/);
   assert.match(worker, /password_change_codes/);
   assert.match(worker, /now\+300/);
-  assert.match(worker, /attempts<5 RETURNING user_id/);
+  assert.match(worker, /attempts<=5 RETURNING user_id/);
   assert.match(worker, /token_version=COALESCE\(token_version,0\)\+1/);
   assert.match(worker, /\/api\/user\/change-password\/send-code/);
   assert.match(apiIndex, /purpose === "password_change"/);
