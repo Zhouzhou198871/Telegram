@@ -45,6 +45,9 @@
   async function loadAccount() {
     const data=await api("/api/user/info"), user=data.user || {};
     $("email").value=user.email || ""; $("nickname").value=user.nickname || "";
+    const telegramId=user.tg_user_id==null?"":String(user.tg_user_id);
+    $("telegramId").value=telegramId || "尚未绑定 Telegram"; $("copyTelegramId").disabled=!telegramId;
+    $("inviteBonus").textContent=money(user.invite_bonus_cny);
     currentBalance=Number(user.balance_cny || 0); $("balance").textContent=money(currentBalance);
     setAvatar(user.avatar_url,user.nickname);
   }
@@ -142,7 +145,7 @@
     const button=$("changePassword");button.disabled=true;
     try {
       await api("/api/user/change-password",{method:"POST",body:JSON.stringify({current_password:current,new_password:next})});
-      localStorage.removeItem(TOKEN_KEY);message("passwordMessage","密码修改成功，请使用新密码重新登录。","success");
+      localStorage.removeItem(TOKEN_KEY);$("currentPassword").value="";$("newPassword").value="";$("confirmPassword").value="";message("passwordMessage","密码修改成功，请使用新密码重新登录。","success");
       setTimeout(()=>location.replace("./auth.html"),900);
     } catch(error) {
       const msg=error.message==="invalid_current_password"?"当前密码不正确。":error.message==="weak_password"?"新密码格式不符合要求。":"密码修改失败，请稍后重试。";
@@ -153,6 +156,7 @@
     if(!token()){location.replace("./auth.html");return;}
     try { await loadAccount(); }
     catch(error) { if(["auth_required","invalid_token","token_expired","token_revoked"].includes(error.message)){localStorage.removeItem(TOKEN_KEY);location.replace("./auth.html");return;} message("profileMessage","账户资料读取失败，请稍后重试。","error"); }
+    $("copyTelegramId").addEventListener("click",async()=>{const value=$("telegramId").value;if(!value||value==="尚未绑定 Telegram")return;try{await navigator.clipboard.writeText(value);message("profileMessage","Telegram ID 已复制。","success");}catch{message("profileMessage","复制失败，请手动选择 ID。","error");}});
     $("chooseAvatar").addEventListener("click",()=>$("avatarFile").click());
     $("avatarFile").addEventListener("change",async()=>{const file=$("avatarFile").files?.[0];if(!file)return;try{avatarData=await compressAvatar(file);setAvatar(avatarData,$("nickname").value);}catch{message("profileMessage","头像处理失败，请更换图片。","error");}});
     $("saveProfile").addEventListener("click",async()=>{
