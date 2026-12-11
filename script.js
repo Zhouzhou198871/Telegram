@@ -606,7 +606,7 @@ function openProductDetailModal(item) {
   if (!modal) {
     const style = document.createElement("style");
     style.id = "productDetailModalStyles";
-    style.textContent = ".product-detail-modal{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(15,23,42,.62);backdrop-filter:blur(7px)}.product-detail-modal[hidden]{display:none!important}.product-detail-modal-card{position:relative;width:min(100%,560px);max-height:min(88vh,820px);overflow:auto;padding:26px;border:1px solid #e5eaf2;border-radius:22px;background:#fff;box-shadow:0 24px 80px rgba(15,23,42,.24)}.product-detail-modal-close{position:absolute;top:13px;right:14px;z-index:2;width:38px;height:38px;border:0;border-radius:50%;background:#f1f5f9;color:#475569;font-size:24px;cursor:pointer}.product-detail-modal-media{width:100%;height:190px;margin:-4px 0 20px;overflow:hidden;border-radius:15px;background:linear-gradient(135deg,#eff6ff,#f8fafc);display:flex;align-items:center;justify-content:center}.product-detail-modal-media img{width:100%;height:100%;object-fit:contain}.product-detail-modal-category{color:#64748b;font-size:12px;font-weight:750;letter-spacing:.04em}.product-detail-modal-title{margin:8px 42px 10px 0;color:#172033;font-size:23px;line-height:1.4}.product-detail-modal-description-title{margin:20px 0 8px;color:#172033;font-size:14px;font-weight:800}.product-detail-modal-description{margin:0;color:#475569;font-size:14px;line-height:1.9;white-space:pre-wrap;overflow-wrap:anywhere}.product-detail-modal-description ul{margin:0;padding-left:20px}.product-detail-modal-description li{padding:2px 0}.product-detail-modal-price-panel{margin-top:20px;padding:15px 16px;border:1px solid #e8eef8;border-radius:14px;background:#f8fbff}.product-detail-modal-price-label{color:#64748b;font-size:12px}.product-detail-modal-price{margin-top:4px;color:#1d4ed8;font-size:28px;font-weight:850}.product-detail-modal-status{margin-top:6px;color:#64748b;font-size:12px}.product-detail-modal-actions{display:flex;gap:10px;margin-top:22px}.product-detail-modal-actions button{flex:1;min-height:48px;border:0;border-radius:12px;font:inherit;font-weight:750;cursor:pointer}.product-detail-modal-buy{background:#2563eb;color:#fff}.product-detail-modal-buy:disabled{opacity:.5;cursor:not-allowed}.product-detail-modal-cancel{background:#eef2f7;color:#475569}@media(max-width:480px){.product-detail-modal{padding:10px}.product-detail-modal-card{padding:22px 17px;border-radius:18px}.product-detail-modal-media{height:150px}}";
+    style.textContent = ".product-detail-modal{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(15,23,42,.62);backdrop-filter:blur(7px)}.product-detail-modal[hidden]{display:none!important}.product-detail-modal-card{position:relative;width:min(100%,560px);max-height:min(88vh,820px);overflow:auto;padding:26px;border:1px solid #e5eaf2;border-radius:22px;background:#fff;box-shadow:0 24px 80px rgba(15,23,42,.24)}.product-detail-modal-close{position:absolute;top:13px;right:14px;z-index:2;width:38px;height:38px;border:0;border-radius:50%;background:#f1f5f9;color:#475569;font-size:24px;cursor:pointer}.product-detail-modal-media{width:100%;height:190px;margin:-4px 0 20px;overflow:hidden;border-radius:15px;background:linear-gradient(135deg,#eff6ff,#f8fafc);display:flex;align-items:center;justify-content:center}.product-detail-modal-media img{width:100%;height:100%;object-fit:contain}.product-detail-modal-category{color:#64748b;font-size:12px;font-weight:750;letter-spacing:.04em}.product-detail-modal-title{margin:8px 42px 10px 0;color:#172033;font-size:23px;line-height:1.4}.product-detail-modal-description-title{margin:20px 0 8px;color:#172033;font-size:14px;font-weight:800}.product-detail-modal-description{margin:0;color:#475569;font-size:14px;line-height:1.9;white-space:pre-wrap;overflow-wrap:anywhere}.product-detail-modal-description ul{margin:0;padding-left:20px}.product-detail-modal-description li{padding:2px 0}.product-detail-modal-info{display:grid;gap:0;margin-top:8px;border:1px solid #e8eef8;border-radius:14px;overflow:hidden}.product-detail-modal-info-row{display:flex;justify-content:space-between;gap:16px;padding:11px 14px;border-bottom:1px solid #edf1f7;font-size:13px}.product-detail-modal-info-row:last-child{border-bottom:0}.product-detail-modal-info-label{color:#64748b;flex:0 0 82px}.product-detail-modal-info-value{color:#172033;text-align:right;font-weight:650;overflow-wrap:anywhere}.product-detail-modal-payment{margin-top:18px}.product-detail-modal-payment-links{display:flex;gap:10px}.product-detail-modal-payment-link{flex:1;display:flex;align-items:center;justify-content:center;min-height:42px;border:1px solid #dbe5f2;border-radius:10px;color:#1d4ed8;text-decoration:none;font-size:13px;font-weight:750;background:#f8fbff}.product-detail-modal-price-panel{margin-top:20px;padding:15px 16px;border:1px solid #e8eef8;border-radius:14px;background:#f8fbff}.product-detail-modal-price-label{color:#64748b;font-size:12px}.product-detail-modal-price{margin-top:4px;color:#1d4ed8;font-size:28px;font-weight:850}.product-detail-modal-status{margin-top:6px;color:#64748b;font-size:12px}.product-detail-modal-actions{display:flex;gap:10px;margin-top:22px}.product-detail-modal-actions button{flex:1;min-height:48px;border:0;border-radius:12px;font:inherit;font-weight:750;cursor:pointer}.product-detail-modal-buy{background:#2563eb;color:#fff}.product-detail-modal-buy:disabled{opacity:.5;cursor:not-allowed}.product-detail-modal-cancel{background:#eef2f7;color:#475569}@media(max-width:480px){.product-detail-modal{padding:10px}.product-detail-modal-card{padding:22px 17px;border-radius:18px}.product-detail-modal-media{height:150px}}";
     document.head.appendChild(style);
     modal = document.createElement("div");
     modal.id = "productDetailModal";
@@ -651,12 +651,30 @@ function openProductDetailModal(item) {
     media.appendChild(fallback);
   }
 
-  const category = safeText("div", "product-detail-modal-category", item.category || "数字商品");
+  const category = safeText("div", "product-detail-modal-category", "商品分类 · " + (item.category || "数字商品"));
   const title = safeText("h2", "product-detail-modal-title", cleanProductTitle(item.name));
   const badges = document.createElement("div");
   appendProductBadges({ appendChild: node => badges.appendChild(node) }, item);
 
-  const descriptionTitle = safeText("h3", "product-detail-modal-description-title", "商品详情");
+  const infoSection = document.createElement("section");
+  infoSection.className = "product-detail-modal-info";
+  const infoTitle = safeText("h3", "product-detail-modal-description-title", "商品信息");
+  const addInfoRow = (label, value) => {
+    const row = document.createElement("div");
+    row.className = "product-detail-modal-info-row";
+    row.append(safeText("span", "product-detail-modal-info-label", label),
+      safeText("span", "product-detail-modal-info-value", value));
+    infoSection.appendChild(row);
+  };
+  addInfoRow("商品名称", cleanProductTitle(item.name));
+  addInfoRow("商品分类", item.category || "数字商品");
+  const tagValues = [];
+  if (item.is_hot === true) tagValues.push("热销商品");
+  if (item.is_recommend === true) tagValues.push("精选推荐");
+  addInfoRow("商品标签", tagValues.length ? tagValues.join(" · ") : "普通商品");
+  addInfoRow("库存状态", item.purchasable === true ? "有货，可下单" : "暂不可购买");
+
+  const descriptionTitle = safeText("h3", "product-detail-modal-description-title", "商品描述");
   const description = document.createElement("div");
   description.className = "product-detail-modal-description";
   const descriptionParts = fullProductDescriptionParts(item);
@@ -665,7 +683,7 @@ function openProductDetailModal(item) {
     for (const part of descriptionParts) list.appendChild(safeText("li", "", part));
     description.appendChild(list);
   } else {
-    description.textContent = "该商品暂未提供更多文字说明，请以商品名称、分类及页面标注的售价为准。";
+    description.textContent = "该商品暂未提供详细文字说明，请以商品名称、分类及页面标注的售价为准。";
   }
 
   const pricePanel = document.createElement("div");
@@ -674,8 +692,20 @@ function openProductDetailModal(item) {
   const priceAvailable = item.catalog_verified !== false && item.price_verified === true && item.legacy_migrated !== true;
   const price = safeText("div", "product-detail-modal-price", priceAvailable ? formatPrice(item.price_usdt) : "价格待核验");
   const status = safeText("div", "product-detail-modal-status",
-    item.purchasable === true && priceAvailable ? "商品状态：可下单" : "商品状态：暂不可下单，目录或价格信息尚待核实");
+    item.purchasable === true && priceAvailable ? "当前商品可下单" : "当前商品暂不可下单，目录或价格信息尚待核实");
   pricePanel.append(priceLabel, price, status);
+
+  const paymentSection = document.createElement("section");
+  paymentSection.className = "product-detail-modal-payment";
+  paymentSection.appendChild(safeText("h3", "product-detail-modal-description-title", "支付方式"));
+  const paymentLinks = document.createElement("div");
+  paymentLinks.className = "product-detail-modal-payment-links";
+  for (const [method, label] of [["alipay", "支付宝"], ["usdt", "USDT"]]) {
+    const link = safeText("a", "product-detail-modal-payment-link", label);
+    link.href = "./shop.html?" + new URLSearchParams({ view: method, product_id: String(item.product_id || "") }).toString();
+    paymentLinks.appendChild(link);
+  }
+  paymentSection.appendChild(paymentLinks);
 
   const actions = document.createElement("div");
   actions.className = "product-detail-modal-actions";
@@ -690,7 +720,7 @@ function openProductDetailModal(item) {
     if (buy.textContent === "订单处理中…") modal.hidden = true;
   });
   actions.append(cancel, buy);
-  card.append(close, media, category, title, badges, descriptionTitle, description, pricePanel, actions);
+  card.append(close, media, category, title, badges, infoTitle, infoSection, descriptionTitle, description, pricePanel, paymentSection, actions);
   modal.replaceChildren(card);
   modal.hidden = false;
   close.focus();
