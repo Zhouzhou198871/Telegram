@@ -80,7 +80,7 @@ function formatPrice(value) {
   return Number.isFinite(n) && n >= 0 ? "¥" + n.toFixed(2) : "价格暂不可用";
 }
 const SHOP_I18N = {
- zh:{loggedIn:"已登录",balanceLabel:"账户余额",accountInfo:"账户信息",inviteRewards:"邀请奖励",orderHistory:"历史订单",support:"联系客服",language:"语言",logout:"退出登录",home:"首页",myAccount:"我的账户",shopping:"商品购买",allProducts:"全部商品",catalogHeading:"上架商品",productHeading:"商品购买",searchResults:"搜索结果",heroEyebrow:"晴天号铺 · 商品商城",heroTitle:"精选账号与数字商品",heroSubtitle:"安全选购 · 即时交付",heroCopy:"商品库存与售价实时读取，支持在线下单。下单前请核对商品信息。",tagStock:"实时库存",tagPrice:"明码标价",tagDelivery:"在线交付",catalogEyebrow:"商品购买",searchPlaceholder:"搜索商品名称…",category:"商品分类",allCategories:"全部分类",sort:"商品排序",defaultSort:"默认排序",priceLowHigh:"价格从低到高",priceHighLow:"价格从高到低",stockHighLow:"库存从高到低",noProducts:"暂无上架商品",noMatches:"没有找到符合条件的商品",stockLabel:"库存",buyNow:"立即购买",notAvailable:"暂不可购买",submitting:"提交订单…",delivered:"购买成功，卡密已交付。",insufficient:"余额不足，请先联系客户充值。",catalogUpdated:"商品目录已更新。",catalogStale:"商品信息暂未完成更新，相关商品已暂停购买。",catalogEmpty:"暂无上架商品。",catalogFailed:"商品暂时无法显示，请稍后重试。",temporaryError:"账户信息暂时无法加载，已保留登录状态。请稍后再试。"}
+ zh:{loggedIn:"已登录",balanceLabel:"账户余额",accountInfo:"账户信息",inviteRewards:"邀请奖励",orderHistory:"历史订单",support:"联系客服",language:"语言",logout:"退出登录",home:"首页",myAccount:"我的账户",shopping:"商品购买",allProducts:"全部商品",catalogHeading:"上架商品",productHeading:"商品购买",searchResults:"搜索结果",heroEyebrow:"晴天号铺 · 商品商城",heroTitle:"精选账号与数字商品",heroSubtitle:"安全选购 · 即时交付",heroCopy:"精选账号与数字商品，规格清晰、价格透明，选购后即可在线下单。",tagStock:"精选商品",tagPrice:"价格清晰",tagDelivery:"便捷交付",catalogEyebrow:"商品购买",searchPlaceholder:"搜索商品名称…",category:"商品分类",allCategories:"全部分类",sort:"商品排序",defaultSort:"默认排序",priceLowHigh:"价格从低到高",priceHighLow:"价格从高到低",noProducts:"暂无上架商品",noMatches:"没有找到符合条件的商品",stockLabel:"库存",buyNow:"立即购买",notAvailable:"暂不可购买",submitting:"提交订单…",delivered:"购买成功，卡密已交付。",insufficient:"余额不足，请先联系客户充值。",catalogUpdated:"商品目录已更新。",catalogStale:"商品信息暂未完成更新，相关商品已暂停购买。",catalogEmpty:"暂无上架商品。",catalogFailed:"商品暂时无法显示，请稍后重试。",temporaryError:"账户信息暂时无法加载，已保留登录状态。请稍后再试。"}
 };
 function currentShopLanguage(){return "zh";}
 function updateShopHeading(){
@@ -118,7 +118,7 @@ function applyShopLanguage(){
  document.querySelectorAll("[data-i18n-placeholder]").forEach(el=>{const v=dict[el.dataset.i18nPlaceholder];if(v!==undefined)el.placeholder=v;});
  updateShopHeading();
  const category=$("categoryFilter"),sort=$("sortProducts");if(category?.options[0])category.options[0].textContent=dict.allCategories;
- if(sort?.options.length>=4){sort.options[0].textContent=dict.defaultSort;sort.options[1].textContent=dict.priceLowHigh;sort.options[2].textContent=dict.priceHighLow;sort.options[3].textContent=dict.stockHighLow;}
+ if(sort?.options.length>=3){sort.options[0].textContent=dict.defaultSort;sort.options[1].textContent=dict.priceLowHigh;sort.options[2].textContent=dict.priceHighLow;}
 }
 function setAvatar(imageId,initialId,url,initial){const image=$(imageId),fallback=$(initialId);if(!image||!fallback)return;if(url){image.src=url;image.hidden=false;fallback.hidden=true;}else{image.removeAttribute("src");image.hidden=true;fallback.hidden=false;fallback.textContent=initial||"晴";}}
 
@@ -411,7 +411,7 @@ function appendProductBadges(container, item) {
   };
   if (item.is_hot === true) add("热销商品", "is-hot");
   if (item.is_recommend === true) add("精选推荐", "is-recommend");
-  if (item.price_verified === true) add("价格实时同步", "is-live");
+  
   add(item.purchasable === true ? "支持在线下单" : "暂不可购买", item.purchasable === true ? "is-ready" : "is-muted");
   container.appendChild(badges);
 }
@@ -565,7 +565,7 @@ async function loadProducts() {
   const grid = $("productGrid");
   // Keep server-rendered or cached products on screen while the live catalog refreshes.
   if (!allProducts.length && grid && !grid.children.length) {
-    grid.appendChild(safeText("div", "loading-card", "正在快速同步商品信息…"));
+    grid.appendChild(safeText("div", "loading-card", "正在加载商品，请稍候…"));
   }
   try {
     const result = await api("/api/products");
@@ -667,7 +667,7 @@ async function pollAlipayProductOrder(orderId,statusNode,createButton) {
         continue;
       }
       if(order.status==="delivery_failed") {
-        statusNode.textContent="支付已确认，但上游交付暂未完成，请联系客服处理。订单号："+orderId;
+        statusNode.textContent="支付已确认，但商品交付暂未完成，请联系客服处理。订单号："+orderId;
         createButton.disabled=false;
         createButton.textContent="重新查询交付状态";
         return;
@@ -732,7 +732,7 @@ function renderProductSubpage() {
   const detailPriceAvailable = item.catalog_verified !== false && item.price_verified === true && item.legacy_migrated !== true;
   const priceLabel = safeText("div", "product-price-label", "售价");
   const price = safeText("div", "product-detail-price", detailPriceAvailable ? formatPrice(item.price_cny) : "暂未核验");
-  const sku = safeText("p", "product-detail-sku", "商品编号：" + String(item.product_id || "—"));
+  
   const descriptionTitle = safeText("h2", "product-detail-section-title", "商品描述");
   const description = document.createElement("div");
   description.className = "product-detail-description";
@@ -743,7 +743,7 @@ function renderProductSubpage() {
     for (const part of descriptionParts) list.appendChild(safeText("li", "", part));
     description.appendChild(list);
   } else {
-    description.appendChild(safeText("p", "", "上游暂未提供该商品的详细说明。"));
+    description.appendChild(safeText("p", "", "商品详细说明暂未提供，请以商品名称及规格信息为准。"));
   }
   const detailInfo = document.createElement("section");
   detailInfo.className = "product-detail-info";
@@ -756,10 +756,10 @@ function renderProductSubpage() {
     detailInfo.appendChild(row);
     detailInfoValues.set(label, valueNode);
   };
-  addDetailInfo("商品编号", String(item.product_id || "—"));
-  addDetailInfo("库存状态", item.purchasable === true ? "有货，可下单" : "暂不可购买");
-  addDetailInfo("单次购买限制", "正在读取上游限制…");
-  const detailLoadStatus = safeText("p", "product-detail-load-status", "正在读取该商品的完整上游详情…");
+  
+  addDetailInfo("商品状态", item.purchasable === true ? "可购买" : "暂不可购买");
+  addDetailInfo("单次购买限制", "正在读取购买限制…");
+  const detailLoadStatus = safeText("p", "product-detail-load-status", "正在加载商品详情…");
   card.append(category, title, detailBadges, detailInfo, priceLabel, price, ...(detailPriceAvailable ? [] : [safeText("p", "product-price-status product-detail-price-status", "价格信息待核实，暂不支持下单")]), sku, descriptionTitle, description, detailLoadStatus);
 
   let paymentAmountNode = null;
@@ -858,17 +858,17 @@ function renderProductSubpage() {
       const node = detailInfoValues.get(label);
       if (node) node.textContent = value;
     };
-    setInfo("库存状态", detail.purchasable ? "有货，可下单" : "暂不可购买");
+    setInfo("商品状态", detail.purchasable ? "可购买" : "暂不可购买");
     const min = Number(detail.min_buy || 0);
     const max = Number(detail.max_buy || 0);
     setInfo("单次购买限制", min || max ? (min || 1) + " – " + (max || "不限") + " 件" : "以实际下单页面为准");
     detailLoadStatus.textContent = detail.purchasable && verified
-      ? "商品详情已同步，当前可下单。"
-      : "商品详情已同步，但当前库存或价格状态暂不支持下单。";
+      ? "商品信息已更新，可以下单。"
+      : "当前商品暂不可购买，请稍后再试。";
     if (paymentAmountNode) paymentAmountNode.textContent = "应付金额：" + formatPrice(detail.price_cny);
   }).catch(() => {
     if (page.contains(card)) {
-      detailLoadStatus.textContent = "暂时无法读取该商品的上游详情，请稍后刷新重试。";
+      detailLoadStatus.textContent = "商品详情暂时无法加载，请稍后重试。";
     }
   });
   return true;
