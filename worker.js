@@ -1644,14 +1644,14 @@ async function qingtianPayWebhook(request,env) {
 }
 
 async function confirmRecharge(request, env) {
-  if (!env.ADMIN_API_KEY || request.headers.get("X-Admin-Key") !== env.ADMIN_API_KEY) return reply(request, env, { ok: false, error: "unauthorized" }, 401);
+  if (!env.ADMIN_API_KEY || !constantTimeStringEqual(request.headers.get("X-Admin-Key") || "", env.ADMIN_API_KEY)) return reply(request, env, { ok: false, error: "unauthorized" }, 401);
   let body;
   try { body = await request.json(); } catch { return reply(request, env, { ok: false, error: "invalid_json" }, 400); }
   const orderId = String(body.order_id || "").trim();
   if (!orderId) return reply(request, env, { ok: false, error: "invalid_order_id" }, 400);
   const now = Math.floor(Date.now()/1000);
-  const paid = await env.DB.prepare("WITH paid AS (UPDATE recharge_orders SET status='paid',paid_at=?,updated_at=? WHERE order_id=? AND status='pending' RETURNING user_id,credit_units) UPDATE users SET balance_units=users.balance_units+paid.credit_units,balance=ROUND((users.balance_units+paid.credit_units)/10000.0,4),updated_at=? FROM paid WHERE users.id=paid.user_id RETURNING users.id")
-    .bind(now, now, orderId, now).first();
+  const paid = await env.DB.prepare("WITH paid AS (UPDATE recharge_orders SET status='paid',paid_at=?,updated_at=? WHERE order_id=? AND status='pending' AND created_at+120>=? RETURNING user_id,credit_units) UPDATE users SET balance_units=users.balance_units+paid.credit_units,balance=ROUND((users.balance_units+paid.credit_units)/10000.0,4),updated_at=? FROM paid WHERE users.id=paid.user_id RETURNING users.id")
+    .bind(now, now, orderId, now, now).first();
   if (!paid) return reply(request, env, { ok: false, error: "recharge_order_not_pending" }, 409);
   return reply(request, env, { ok: true, order_id: orderId, credited: true });
 }
