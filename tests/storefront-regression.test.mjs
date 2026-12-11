@@ -57,13 +57,47 @@ test("supplier detail API uses the real upstream SKU endpoint and cache", () => 
 });
 
 test("SSR cache key and static shop assets stay in sync", () => {
-  const version = apiIndex.match(/script\.js\?v=([^"'\s]+)/)?.[1];
+  const version = apiIndex.match(/script\\.js\\?v=([^"'\\s]+)/)?.[1];
+  const staticVersion = shopHtml.match(/script\\.js\\?v=([^"'\\s]+)/)?.[1];
   assert.ok(version, "SSR must inject a versioned storefront script");
   assert.match(version, /^supplier-detail-/);
+  assert.equal(staticVersion, version, "SSR and static storefront must load the same script version");
   assert.ok(existsSync(new URL("../shop.html", import.meta.url)));
   assert.ok(existsSync(new URL("../shop.css", import.meta.url)));
 });
 
+test("catalog filters and pagination render in real batches and the hidden load-more button stays hidden", () => {
+  assert.match(script, /const PRODUCTS_PER_BATCH = 48/);
+  assert.match(script, /let visibleProductLimit = PRODUCTS_PER_BATCH/);
+  assert.match(script, /visibleProductLimit=PRODUCTS_PER_BATCH;drawFilteredProducts\\(\\)/);
+  assert.match(script, /visibleProductLimit\\+=48;drawFilteredProducts\\(\\)/);
+  assert.match(script, /renderProducts\\(initialCatalog, \\{ verified: true \\}\\)/);
+  assert.match(shopHtml, /\\.catalog-more-button\\[hidden\\]\\{display:none!important\\}/);
+  assert.match(script, /\\$\\("productSearch"\\)\\.addEventListener\\("input"/);
+  assert.match(script, /\\$\\("categoryFilter"\\)\\.addEventListener\\("change"/);
+  assert.match(script, /\\$\\("sortProducts"\\)\\.addEventListener\\("change"/);
+});
+
+test("product detail keeps the same catalog title and category as its selected card", () => {
+  const start = worker.indexOf("async function productDetail(");
+  const end = worker.indexOf("\\nasync function ", start + 1);
+  const source = worker.slice(start, end);
+  assert.match(source, /name: String\\(row\\.name \\|\\| detail\\?\\.Name/);
+  assert.match(source, /category: String\\(row\\.category_name \\|\\| detail\\?\\.CateName/);
+});
+
+test("authenticated password changes require a short-lived email code and revoke old sessions", () => {
+  assert.match(worker, /async function sendPasswordChangeCode/);
+  assert.match(worker, /password_change_codes/);
+  assert.match(worker, /now\\+300/);
+  assert.match(worker, /attempts<5 RETURNING user_id/);
+  assert.match(worker, /token_version=COALESCE\\(token_version,0\\)\\+1/);
+  assert.match(worker, /\\/api\\/user\\/change-password\\/send-code/);
+  assert.match(apiIndex, /purpose === "password_change"/);
+  assert.match(read("profile.html"), /id="passwordCode"/);
+  assert.match(read("profile.js"), /\\/api\\/user\\/change-password\\/send-code/);
+  assert.match(read("schema.sql"), /CREATE TABLE IF NOT EXISTS password_change_limits/);
+});
 test("core account and order pages remain present", () => {
   for (const path of ["orders.html", "profile.html", "invite.html", "workbench.html", "recharge.html", "withdraw.html"]) {
     assert.ok(existsSync(new URL("../" + path, import.meta.url)), path + " must not be removed by a storefront-only change");
