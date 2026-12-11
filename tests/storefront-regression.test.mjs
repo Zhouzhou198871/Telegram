@@ -326,3 +326,18 @@ test("paid third-party product orders redirect to a dedicated order detail with 
   assert.match(detail,/复制卡密/);
   assert.match(detail,/api\/user\/product-payments\//);
 });
+
+
+test("third-party product payment amount exactly matches the displayed retail CNY formula", () => {
+  const source=read("worker.js");
+  const start=source.indexOf("async function products(request, env)");
+  const end=source.indexOf("\nasync function ",start+20);
+  const catalog=source.slice(start,end);
+  const payStart=source.indexOf("async function userProductPayments(request, env");
+  const payEnd=source.indexOf("\nasync function ",payStart+20);
+  const payment=source.slice(payStart,payEnd);
+  assert.match(catalog,/Number\(row\.price_usdt\) \* INTERNAL_CNY_PER_USDT \* RETAIL_PRICE_MULTIPLIER/);
+  assert.match(payment,/Number\(product\.price_usdt\)\*INTERNAL_CNY_PER_USDT\*RETAIL_PRICE_MULTIPLIER/);
+  assert.match(source,/"\/api\/user\/product-payments"/);
+  assert.match(payment,/const amountCny=retailCny\.toFixed\(2\)/);
+});
