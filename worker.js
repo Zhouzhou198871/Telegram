@@ -1105,6 +1105,19 @@ async function reconcileProductPayment(env, order) {
   return order;
 }
 
+function alipayPaidAtUnix(value,fallback) {
+  if(value===null||value===undefined||value==="") return fallback;
+  const text=String(value).trim();
+  const match=text.match(/^(\\d{4})-(\\d{2})-(\\d{2})[ T](\\d{2}):(\\d{2}):(\\d{2})(?:\\.(\\d{1,3}))?$/);
+  if(match) {
+    const fraction=(match[7]||"").padEnd(3,"0");
+    const iso=match[1]+"-"+match[2]+"-"+match[3]+"T"+match[4]+":"+match[5]+":"+match[6]+"."+fraction+"+08:00";
+    const parsed=Date.parse(iso);
+    return Number.isFinite(parsed)?Math.floor(parsed/1000):fallback;
+  }
+  return qingtianPaidAtUnix(value,fallback);
+}
+
 async function alipayNotify(request,env) {
   const form=await request.formData(), p={};
   for(const [k,v] of form.entries()) p[k]=String(v);
@@ -1127,7 +1140,7 @@ async function alipayNotify(request,env) {
         await ensureProductPaymentSchema(env);
         const productOrder=await env.DB.prepare("SELECT * FROM product_payment_orders WHERE order_id=?").bind(orderNo).first();
         if(!productOrder||Number(productOrder.amount_cny).toFixed(2)!==amount||!["ALIPAY","ALIPAY_WAP"].includes(String(productOrder.payment_method||"ALIPAY"))) return new Response("fail",{status:400});
-        const paidAt=qingtianPaidAtUnix(p.gmt_payment||p.notify_time,now),deadline=Number(productOrder.payment_expires_at||Number(productOrder.created_at||0)+120);
+        const paidAt=alipayPaidAtUnix(p.gmt_payment||p.notify_time,now),deadline=Number(productOrder.payment_expires_at||Number(productOrder.created_at||0)+120);
         if(["expired","failed"].includes(String(productOrder.status))) {
           if(paidAt>deadline) await env.DB.prepare("UPDATE product_payment_orders SET error_code='payment_received_after_expiry',trade_no=COALESCE(?,trade_no),paid_at=?,updated_at=? WHERE order_id=?").bind(tradeNo,paidAt,now,orderNo).run();
           return new Response("success");
