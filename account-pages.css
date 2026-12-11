@@ -1,0 +1,30 @@
+/* Shared visual system for the six account subpages. Keep page-specific behavior and fields untouched. */
+:root{--account-bg:#f5f7fb;--account-card:#fff;--account-line:#e3e9f1;--account-text:#243247;--account-muted:#748196;--account-blue:#397ee8;--account-green:#16834a}
+body[data-page="orders"],body[data-page="profile"],body[data-page="invite"],body[data-page="workbench"],body[data-page="recharge"],body[data-page="withdraw"]{min-height:100vh;background:var(--account-bg)!important;color:var(--account-text)!important}
+body[data-page] .account-header{box-sizing:border-box;width:min(1120px,calc(100% - 32px));min-height:76px;height:auto;margin:0 auto;padding:12px 0;display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid var(--account-line);background:transparent}
+body[data-page] .account-header .account-brand{display:flex;flex:0 0 auto;align-items:center;gap:10px;color:var(--account-text);font-size:17px;font-weight:800;text-decoration:none;white-space:nowrap}
+body[data-page] .account-header .account-brand img{display:block;width:36px;height:36px;object-fit:cover;border-radius:9px}
+body[data-page] .account-header .account-subnav{display:flex;flex:1 1 auto;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap;width:auto;margin:0}
+body[data-page] .account-header .account-subnav a{display:inline-flex;align-items:center;justify-content:center;min-height:35px;padding:7px 10px;border:1px solid var(--account-line);border-radius:9px;background:#fff;color:#58718e;text-decoration:none;font-size:12px;font-weight:600;line-height:1.2;white-space:nowrap;transition:background .16s,border-color .16s,color .16s}
+body[data-page] .account-header .account-subnav a:hover{border-color:#b8d2f2;background:#f5f9ff;color:#2868b5}
+body[data-page] .account-header .account-subnav a[aria-current="page"]{border-color:#bfd8f5;background:#edf5ff;color:#2468b5;font-weight:750}
+body[data-page] .orders-main,body[data-page] .profile-main,body[data-page] .invite-main,body[data-page] .wb-main,body[data-page] main.main{box-sizing:border-box;width:min(860px,calc(100% - 32px));margin:26px auto 56px}
+body[data-page] .orders-breadcrumb,body[data-page] .profile-breadcrumb,body[data-page] .invite-breadcrumb,body[data-page] .wb-breadcrumb,body[data-page] .crumb{margin:0 0 16px;color:#8793a3;font-size:12px;line-height:1.6}
+body[data-page] .orders-breadcrumb a,body[data-page] .profile-breadcrumb a,body[data-page] .invite-breadcrumb a,body[data-page] .wb-breadcrumb a,body[data-page] .crumb a{color:#397ee8;text-decoration:none}
+body[data-page] .orders-title-row,body[data-page] .wb-title{margin:0 0 18px}
+body[data-page] .orders-title-row h1,body[data-page] .profile-main>h1,body[data-page] .invite-main h1,body[data-page] .wb-title h1,body[data-page] main.main>h1{margin:0 0 7px;color:var(--account-text);font-size:26px;font-weight:800;line-height:1.35;letter-spacing:-.02em}
+body[data-page] .profile-subtitle,body[data-page] .invite-subtitle,body[data-page] .wb-title>p,body[data-page] main.main>.desc{margin:0 0 19px;color:var(--account-muted);font-size:13px;line-height:1.75}
+body[data-page] .profile-panel,body[data-page] .invite-hero,body[data-page] .invite-stat,body[data-page] .invite-link-card,body[data-page] .invite-rules,body[data-page] .invite-history,body[data-page] .wb-card,body[data-page] .wb-section,body[data-page] main.main>.panel,body[data-page] .order-card,body[data-page] .orders-state{border:1px solid var(--account-line);border-radius:14px;background:var(--account-card);box-shadow:0 5px 18px rgba(25,45,75,.045)}
+body[data-page] .profile-panel,body[data-page] main.main>.panel{padding:20px}
+body[data-page] .invite-hero,body[data-page] .invite-link-card,body[data-page] .invite-rules,body[data-page] .invite-history,body[data-page] .wb-section{padding:19px;margin:14px 0}
+body[data-page] .invite-hero{background:linear-gradient(135deg,#f4f8ff,#edf4ff)}
+body[data-page] .invite-stat,body[data-page] .wb-card{padding:17px}
+body[data-page] .invite-stats,body[data-page] .wb-grid{gap:12px;margin:14px 0}
+body[data-page] .invite-stat strong,body[data-page] .wb-card strong{margin-top:7px;color:var(--account-green);font-size:23px}
+body[data-page] .profile-panel h2,body[data-page] .invite-section-title,body[data-page] .wb-section h2,body[data-page] .history h2{color:#334155;font-size:16px;font-weight:800;line-height:1.4}
+body[data-page] .orders-list{gap:11px}
+body[data-page] .order-card{overflow:hidden;box-shadow:0 3px 12px rgba(25,45,75,.035)}
+body[data-page] .orders-state{padding:34px 15px;color:#8793a3;text-align:center}
+body[data-page] .footer-note{margin:24px auto 18px!important;color:#9aa5b4!important;font-size:10px!important;line-height:1.7!important}
+@media(max-width:820px){body[data-page] .account-header{width:calc(100% - 28px);align-items:flex-start;flex-direction:column;gap:10px;padding:11px 0}body[data-page] .account-header .account-subnav{width:100%;justify-content:flex-start;gap:5px}body[data-page] .account-header .account-subnav a{min-height:33px;padding:6px 9px;font-size:11px}}
+@media(max-width:560px){body[data-page] .orders-main,body[data-page] .profile-main,body[data-page] .invite-main,body[data-page] .wb-main,body[data-page] main.main{width:calc(100% - 24px);margin:19px auto 38px}body[data-page] .orders-title-row h1,body[data-page] .profile-main>h1,body[data-page] .invite-main h1,body[data-page] .wb-title h1,body[data-page] main.main>h1{font-size:23px}body[data-page] .profile-panel,body[data-page] main.main>.panel{padding:15px}body[data-page] .invite-hero,body[data-page] .invite-link-card,body[data-page] .invite-rules,body[data-page] .invite-history,body[data-page] .wb-section{padding:15px;margin:11px 0}body[data-page] .invite-stats,body[data-page] .wb-grid{gap:9px}body[data-page] .invite-stat,body[data-page] .wb-card{padding:13px}}
