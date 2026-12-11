@@ -838,7 +838,7 @@ async function alipayNotify(request,env) {
       } else {
         await ensureProductPaymentSchema(env);
         const productOrder=await env.DB.prepare("SELECT * FROM product_payment_orders WHERE order_id=?").bind(orderNo).first();
-        if(!productOrder||Number(productOrder.amount_cny).toFixed(2)!==amount||!["pending","paid","processing","pending_delivery","delivered"].includes(String(productOrder.status))) return new Response("fail",{status:400});
+        if(!productOrder||Number(productOrder.amount_cny).toFixed(2)!==amount||!["pending","paid","processing","pending_delivery","delivered","delivery_failed"].includes(String(productOrder.status))) return new Response("fail",{status:400});
         if(productOrder.status==="pending") await env.DB.prepare("UPDATE product_payment_orders SET status='paid',trade_no=?,paid_at=?,updated_at=? WHERE order_id=? AND status='pending'")
           .bind(tradeNo,now,now,orderNo).run();
         await deliverPaidProductOrder(env,orderNo);
