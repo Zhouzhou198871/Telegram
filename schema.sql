@@ -49,6 +49,21 @@ CREATE TABLE IF NOT EXISTS web_purchases (
     UNIQUE(user_id, idempotency_key)
 );
 
+-- Supplier purchase claims must be unique by local order ID. The runtime API
+-- also creates this table/index idempotently and fails closed if duplicate IDs exist.
+CREATE TABLE IF NOT EXISTS shop_supplier_orders (
+    order_id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    supplier_order_id TEXT,
+    delivery_ciphertext TEXT,
+    error_code TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS shop_supplier_orders_order_id_uidx
+    ON shop_supplier_orders(order_id);
+
 CREATE INDEX IF NOT EXISTS idx_web_purchases_user_created
     ON web_purchases(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_web_purchases_status
