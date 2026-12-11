@@ -71,9 +71,10 @@
     submitting=true;$("submit").textContent="正在提交申请…";updateSubmitState();
     try{
       const data=await api("/api/user/withdrawals",{method:"POST",body:JSON.stringify({payment_method:method,account,holder_name:holder})});
-      msg("提现申请已提交，申请金额："+money(data.withdrawal?.amount_cny||balance)+"。审核完成前该金额暂不可使用。","success");
+      const successText="提现申请已提交，申请金额："+money(data.withdrawal?.amount_cny||balance)+"。审核完成前该金额暂不可使用。";
       $("account").value="";$("holder").value="";
       await load();
+      msg(successText,"success");
     }catch(error){
       const messages={
         withdrawal_pending:"已有提现申请正在审核，请勿重复提交。",
@@ -81,8 +82,8 @@
         insufficient_balance:"当前可用余额已变化，请刷新后重新确认。",
         invalid_withdrawal_details:"收款信息不完整或格式不正确，请检查后重试。"
       };
-      if(error.message!=="unauthorized")msg(messages[error.message]||"提现申请提交失败，请稍后重试。","error");
       await load();
+      if(error.message!=="unauthorized")msg(messages[error.message]||"提现申请提交失败，请稍后重试。","error");
     }finally{submitting=false;$("submit").textContent="提交提现申请";updateSubmitState();}
   });
   methodUI();
