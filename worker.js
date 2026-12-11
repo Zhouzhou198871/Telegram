@@ -936,6 +936,7 @@ async function ensureQingtianPayRechargeSchema(env) {
   await env.DB.prepare("ALTER TABLE qingtianpay_recharge_links ADD COLUMN IF NOT EXISTS payment_amount_usdt TEXT").run();
   await env.DB.prepare("ALTER TABLE qingtianpay_recharge_links ADD COLUMN IF NOT EXISTS payment_rate TEXT").run();
   await env.DB.prepare("ALTER TABLE qingtianpay_recharge_links ADD COLUMN IF NOT EXISTS payment_address TEXT").run();
+  await env.DB.prepare("ALTER TABLE qingtianpay_recharge_links ADD COLUMN IF NOT EXISTS payment_expires_at INTEGER").run();
 }
 async function qingtianPayApi(env, path, options = {}) {
   const apiKey = String(env.QINGTIANPAY_API_KEY || "").trim();
@@ -1009,11 +1010,13 @@ async function createQingtianPayOrder(env, orderNo, amount, subject, buyerRef, p
   let paymentRate=method==="usdt"?String(await qingtianPayRate(env)):"";
   const remote=await qingtianPayApi(env,"/api/v1/payments",{
     method:"POST",
-    body:JSON.stringify({external_order_no:orderNo,amount,currency:"CNY",subject,payment_method:method,buyer_ref:String(buyerRef||""),metadata:{source:"qingtian-storefront"}})
+    body:JSON.stringify({external_order_no:orderNo,amount,currency:"CNY",subject,payment_method:method,expires_in_seconds:120,return_url:method==="alipay_wap"?"https://shop.lynli.me/order-detail.html?payment_order="+encodeURIComponent(orderNo):undefined,buyer_ref:String(buyerRef||""),metadata:{source:"qingtian-storefront"}})
   });
   const order=remote.order||remote.data?.order||remote.data||remote;
   const paymentOrderNo=String(order.order_no||"").trim();
   if(!paymentOrderNo) throw new Error("qingtianpay_order_response_invalid");
+  const paymentExpiresAt=Number(order.expires_at_unix||0);
+  if(!Number.isSafeInteger(paymentExpiresAt)||paymentExpiresAt<=Math.floor(Date.now()/1000)) throw new Error("qingtianpay_expiry_missing");
   const checkoutUrl=String(order.pay_url||order.checkout_url||"").trim();
   const qrContent=String(order.qr_content||"").trim();
   const qrImageUrl=String(order.qr_image_url||order.qr||order.qr_url||"").trim() ||
@@ -1024,7 +1027,7 @@ async function createQingtianPayOrder(env, orderNo, amount, subject, buyerRef, p
   paymentRate=String(order.payment_rate||order.rate||paymentRate).trim();
   const paymentAddress=String(order.payment_address||order.usdt_address||order.address||"").trim();
   if(method==="usdt"&&!paymentAmountUsdt) paymentAmountUsdt=qingtianUsdtAmount(amount,Number(paymentRate));
-  return {order_no:paymentOrderNo,checkout_url:checkoutUrl||null,qr_image_url:qrImageUrl||null,qr_content:qrContent||null,payment_method:paymentMethod,payment_amount_usdt:paymentAmountUsdt||null,payment_rate:paymentRate||null,payment_address:paymentAddress||null};
+  return {order_no:paymentOrderNo,checkout_url:checkoutUrl||null,qr_image_url:qrImageUrl||null,qr_content:qrContent||null,payment_method:paymentMethod,payment_amount_usdt:paymentAmountUsdt||null,payment_rate:paymentRate||null,payment_address:paymentAddress||null,payment_expires_at:paymentExpiresAt};
 }
 
 async function ensureProductPaymentSchema(env) {
@@ -1034,6 +1037,7 @@ async function ensureProductPaymentSchema(env) {
   await env.DB.prepare("ALTER TABLE product_payment_orders ADD COLUMN IF NOT EXISTS payment_amount_usdt TEXT").run();
   await env.DB.prepare("ALTER TABLE product_payment_orders ADD COLUMN IF NOT EXISTS payment_rate TEXT").run();
   await env.DB.prepare("ALTER TABLE product_payment_orders ADD COLUMN IF NOT EXISTS payment_address TEXT").run();
+  await env.DB.prepare("ALTER TABLE product_payment_orders ADD COLUMN IF NOT EXISTS payment_expires_at INTEGER").run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_product_payment_user_created ON product_payment_orders(user_id,created_at DESC)").run();
 }
 
@@ -1188,9 +1192,9 @@ async function userProductPayments(request, env, orderId = "") {
       .bind(orderId,claims.sub,productId,String(product.supplier_product_id||product.product_id),amountCny,String(product.price_cny),String(product.price_usdt),now,now,paymentMethod).run();
     try {
       const checkout=await createQingtianPayOrder(env,orderId,amountCny,"晴天号铺商品："+String(product.name||"数字商品"),claims.sub,paymentMethod);
-      await env.DB.prepare("UPDATE product_payment_orders SET qingtianpay_order_no=?,checkout_url=?,qr_image_url=?,payment_method=?,qr_content=?,payment_amount_usdt=?,payment_rate=?,payment_address=?,updated_at=? WHERE order_id=?")
-        .bind(checkout.order_no,checkout.checkout_url||"",checkout.qr_image_url, paymentMethod,checkout.qr_content,checkout.payment_amount_usdt,checkout.payment_rate,checkout.payment_address,Math.floor(Date.now()/1000),orderId).run();
-      return reply(request,env,{ok:true,order:{order_id:orderId,product_id:productId,amount_cny:amountCny,payment_method:paymentMethod,status:"pending",checkout_url:checkout.checkout_url,qr_image_url:checkout.qr_image_url,qr_content:checkout.qr_content,payment_amount_usdt:checkout.payment_amount_usdt,payment_rate:checkout.payment_rate,payment_address:checkout.payment_address}});
+      await env.DB.prepare("UPDATE product_payment_orders SET qingtianpay_order_no=?,checkout_url=?,qr_image_url=?,payment_method=?,qr_content=?,payment_amount_usdt=?,payment_rate=?,payment_address=?,payment_expires_at=?,updated_at=? WHERE order_id=?")
+        .bind(checkout.order_no,checkout.checkout_url||"",checkout.qr_image_url, paymentMethod,checkout.qr_content,checkout.payment_amount_usdt,checkout.payment_rate,checkout.payment_address,checkout.payment_expires_at,Math.floor(Date.now()/1000),orderId).run();
+      return reply(request,env,{ok:true,order:{order_id:orderId,product_id:productId,amount_cny:amountCny,payment_method:paymentMethod,status:"pending",checkout_url:checkout.checkout_url,qr_image_url:checkout.qr_image_url,qr_content:checkout.qr_content,payment_amount_usdt:checkout.payment_amount_usdt,payment_rate:checkout.payment_rate,payment_address:checkout.payment_address,payment_expires_at:checkout.payment_expires_at}});
     } catch(error) {
       await env.DB.prepare("UPDATE product_payment_orders SET status='failed',error_code=?,updated_at=? WHERE order_id=?").bind(String(error?.message||"qingtianpay_payment_create_failed").slice(0,120),Math.floor(Date.now()/1000),orderId).run();
       console.error("[qingtianpay_product_payment_create_failed]",String(error?.message||error));
@@ -1213,7 +1217,7 @@ async function userProductPayments(request, env, orderId = "") {
     }
   }
   const productInfo=await env.DB.prepare("SELECT name FROM shop_catalog WHERE product_id=?").bind(order.product_id).first();
-  return reply(request,env,{ok:true,order:{order_id:String(order.order_id),product_id:String(order.product_id),product_name:String(productInfo?.name||order.product_id||"数字商品"),amount_cny:Number(order.amount_cny).toFixed(2),payment_method:String(order.payment_method||"ALIPAY"),status:String(order.status),created_at:Number(order.created_at||0),updated_at:Number(order.updated_at||0),paid_at:order.paid_at?Number(order.paid_at):null,trade_no:order.trade_no||null,checkout_url:order.checkout_url||null,qr_image_url:order.qr_image_url||null,qr_content:order.qr_content||null,payment_amount_usdt:order.payment_amount_usdt||null,payment_rate:order.payment_rate||null,payment_address:order.payment_address||null,error_code:order.error_code||null,content}});
+  return reply(request,env,{ok:true,order:{order_id:String(order.order_id),product_id:String(order.product_id),product_name:String(productInfo?.name||order.product_id||"数字商品"),amount_cny:Number(order.amount_cny).toFixed(2),payment_method:String(order.payment_method||"ALIPAY"),status:String(order.status),created_at:Number(order.created_at||0),updated_at:Number(order.updated_at||0),paid_at:order.paid_at?Number(order.paid_at):null,trade_no:order.trade_no||null,checkout_url:order.checkout_url||null,qr_image_url:order.qr_image_url||null,qr_content:order.qr_content||null,payment_amount_usdt:order.payment_amount_usdt||null,payment_rate:order.payment_rate||null,payment_address:order.payment_address||null,payment_expires_at:Number(order.payment_expires_at||0),error_code:order.error_code||null,content}});
 }
 
 async function userRechargeOrders(request, env) {
@@ -1235,19 +1239,19 @@ async function userRechargeOrders(request, env) {
     let checkout;
     try {
       checkout=await createQingtianPayOrder(env,orderId,(cents/100).toFixed(2),"晴天号铺账户充值",claims.sub,paymentMethod);
-      await env.DB.prepare("INSERT INTO qingtianpay_recharge_links(order_id,qingtianpay_order_no,checkout_url,qr_image_url,created_at,payment_method,qr_content,payment_amount_usdt,payment_rate,payment_address) VALUES(?,?,?,?,?,?,?,?,?,?)")
-        .bind(orderId,checkout.order_no,checkout.checkout_url||"",checkout.qr_image_url,now,paymentMethod,checkout.qr_content,checkout.payment_amount_usdt,checkout.payment_rate,checkout.payment_address).run();
+      await env.DB.prepare("INSERT INTO qingtianpay_recharge_links(order_id,qingtianpay_order_no,checkout_url,qr_image_url,created_at,payment_method,qr_content,payment_amount_usdt,payment_rate,payment_address,payment_expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
+        .bind(orderId,checkout.order_no,checkout.checkout_url||"",checkout.qr_image_url,now,paymentMethod,checkout.qr_content,checkout.payment_amount_usdt,checkout.payment_rate,checkout.payment_address,checkout.payment_expires_at).run();
     } catch(error) {
       await env.DB.prepare("UPDATE recharge_orders SET status='failed',updated_at=? WHERE order_id=? AND status='pending'").bind(Math.floor(Date.now()/1000),orderId).run();
       console.error("[qingtianpay_recharge_create_failed]",String(error?.message||error));
       return reply(request,env,{ok:false,error:error?.message==="qingtianpay_not_configured"?"payment_service_not_configured":"qingtianpay_payment_create_failed"},503);
     }
-    return reply(request,env,{ok:true,order:{order_id:orderId,amount_cny:(cents/100).toFixed(2),payment_method:paymentMethod,status:"pending",created_at:now,qingtianpay_order_no:checkout.order_no,checkout_url:checkout.checkout_url,qr_image_url:checkout.qr_image_url,qr_content:checkout.qr_content,payment_amount_usdt:checkout.payment_amount_usdt,payment_rate:checkout.payment_rate,payment_address:checkout.payment_address},payment_provider:"qingtianpay"},201);
+    return reply(request,env,{ok:true,order:{order_id:orderId,amount_cny:(cents/100).toFixed(2),payment_method:paymentMethod,status:"pending",created_at:now,qingtianpay_order_no:checkout.order_no,checkout_url:checkout.checkout_url,qr_image_url:checkout.qr_image_url,qr_content:checkout.qr_content,payment_amount_usdt:checkout.payment_amount_usdt,payment_rate:checkout.payment_rate,payment_address:checkout.payment_address,payment_expires_at:checkout.payment_expires_at},payment_provider:"qingtianpay"},201);
   }
   const pending=await env.DB.prepare("SELECT r.order_id,r.amount_cny,r.payment_method,r.status,r.created_at,r.updated_at,r.paid_at FROM recharge_orders r WHERE r.user_id=? AND r.status='pending' AND r.payment_method IN ('ALIPAY','ALIPAY_WAP','USDT_TRC20') ORDER BY r.created_at DESC LIMIT 30").bind(claims.sub).all();
   for(const row of pending.results||[]) await reconcileQingtianPayRecharge(env,row);
-  const result=await env.DB.prepare("SELECT r.order_id,r.amount_cny,r.payment_method,r.status,r.created_at,r.updated_at,r.paid_at,p.checkout_url,p.qr_image_url,p.qr_content,p.payment_amount_usdt,p.payment_rate,p.payment_address,p.qingtianpay_order_no FROM recharge_orders r LEFT JOIN qingtianpay_recharge_links p ON p.order_id=r.order_id WHERE r.user_id=? ORDER BY r.created_at DESC LIMIT 100").bind(claims.sub).all();
-  return reply(request,env,{ok:true,orders:(result.results||[]).map(row=>({order_id:String(row.order_id),amount_cny:Number(row.amount_cny).toFixed(2),payment_method:String(row.payment_method),status:String(row.status),created_at:Number(row.created_at),updated_at:Number(row.updated_at),paid_at:row.paid_at?Number(row.paid_at):null,qingtianpay_order_no:row.qingtianpay_order_no||null,checkout_url:row.checkout_url?String(row.checkout_url):null,qr_image_url:row.qr_image_url||null,qr_content:row.qr_content||null,payment_amount_usdt:row.payment_amount_usdt||null,payment_rate:row.payment_rate||null,payment_address:row.payment_address||null}))});
+  const result=await env.DB.prepare("SELECT r.order_id,r.amount_cny,r.payment_method,r.status,r.created_at,r.updated_at,r.paid_at,p.checkout_url,p.qr_image_url,p.qr_content,p.payment_amount_usdt,p.payment_rate,p.payment_address,p.payment_expires_at,p.qingtianpay_order_no FROM recharge_orders r LEFT JOIN qingtianpay_recharge_links p ON p.order_id=r.order_id WHERE r.user_id=? ORDER BY r.created_at DESC LIMIT 100").bind(claims.sub).all();
+  return reply(request,env,{ok:true,orders:(result.results||[]).map(row=>({order_id:String(row.order_id),amount_cny:Number(row.amount_cny).toFixed(2),payment_method:String(row.payment_method),status:String(row.status),created_at:Number(row.created_at),updated_at:Number(row.updated_at),paid_at:row.paid_at?Number(row.paid_at):null,qingtianpay_order_no:row.qingtianpay_order_no||null,checkout_url:row.checkout_url?String(row.checkout_url):null,qr_image_url:row.qr_image_url||null,qr_content:row.qr_content||null,payment_amount_usdt:row.payment_amount_usdt||null,payment_rate:row.payment_rate||null,payment_address:row.payment_address||null,payment_expires_at:Number(row.payment_expires_at||0)}))});
 }
 
 let userWithdrawalsSchemaReady = false;
