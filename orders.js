@@ -12,7 +12,7 @@
     if(r.status===401||["auth_required","invalid_token","token_expired","token_revoked"].includes(d.error)){localStorage.removeItem(TOKEN_KEY);location.replace("./auth.html");throw Error("unauthorized");}
     if(!r.ok||d.ok===false)throw Error(d.error||"request_failed");return d;
   }
-  const status=v=>labels[String(v||"").toLowerCase()]||"状态更新中";
+  const status=(v,method)=>String(v||"").toLowerCase()==="pending"&&method==="账户余额"?"处理中":(labels[String(v||"").toLowerCase()]||"状态更新中");
   const statusClass=v=>({delivered:"status-completed",refunded:"status-refunded",failed:"status-failed"})[String(v||"").toLowerCase()]||"status-pending";
   function render(){
     const root=$("ordersList");root.replaceChildren();$("ordersCount").textContent=String(state.total);
@@ -20,9 +20,9 @@
     state.rows.forEach(o=>{
       const href=o.payment_method==="账户余额"?"./order-detail.html?trade_no="+encodeURIComponent(o.order_id||""):"./order-detail.html?payment_order="+encodeURIComponent(o.order_id||"");
       const card=node("article","order-card"),head=node("div","order-card-head"),title=node("a","order-product-title",o.product_name||"数字商品");
-      title.href=href;head.append(title,node("span","order-status "+statusClass(o.status),status(o.status)));
+      title.href=href;head.append(title,node("span","order-status "+statusClass(o.status),status(o.status,o.payment_method)));
       const created=node("div","order-created","下单时间："+date(o.created_at)),body=node("div","order-card-body"),fields=node("div","order-fields");
-      [["订单编号",o.order_id||"—"],["订单状态",status(o.status)],["支付方式",o.payment_method||"账户余额"],["更新时间",date(o.updated_at)]].forEach(([k,v])=>{const row=node("div","order-field");row.append(node("span","order-field-label",k+"："),node("strong","order-field-value",v));fields.append(row);});
+      [["订单编号",o.order_id||"—"],["订单状态",status(o.status,o.payment_method)],["支付方式",o.payment_method||"账户余额"],["更新时间",date(o.updated_at)]].forEach(([k,v])=>{const row=node("div","order-field");row.append(node("span","order-field-label",k+"："),node("strong","order-field-value",v));fields.append(row);});
       const right=node("div","order-card-right");right.append(node("span","order-amount-label","实付金额"),node("strong","order-amount",money(o.amount_cny)));
       const btn=node("a","order-view-button","查看订单详情");btn.href=href;right.append(btn);body.append(fields,right);card.append(head,created,body);root.append(card);
     });
