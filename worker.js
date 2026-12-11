@@ -1108,7 +1108,7 @@ async function reconcileProductPayment(env, order) {
 function alipayPaidAtUnix(value,fallback) {
   if(value===null||value===undefined||value==="") return fallback;
   const text=String(value).trim();
-  const match=text.match(/^(\\d{4})-(\\d{2})-(\\d{2})[ T](\\d{2}):(\\d{2}):(\\d{2})(?:\\.(\\d{1,3}))?$/);
+  const match=text.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?$/);
   if(match) {
     const fraction=(match[7]||"").padEnd(3,"0");
     const iso=match[1]+"-"+match[2]+"-"+match[3]+"T"+match[4]+":"+match[5]+":"+match[6]+"."+fraction+"+08:00";
