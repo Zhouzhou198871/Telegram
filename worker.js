@@ -161,9 +161,30 @@ async function originRequest(env, method, path, payload) {
   return data;
 }
 
-const INTERNAL_CNY_PER_USDT = 4;
+let INTERNAL_CNY_PER_USDT = 0;
+let usdtCnyRateUpdatedAt = 0;
+async function refreshUsdtCnyRate() {
+  const now = Date.now();
+  if (INTERNAL_CNY_PER_USDT > 0 && now - usdtCnyRateUpdatedAt < 60000) return INTERNAL_CNY_PER_USDT;
+  try {
+    const response = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=tether&vs_currencies=cny", {
+      headers: { "Accept": "application/json" },
+      signal: AbortSignal.timeout(5000),
+      cf: { cacheTtl: 60, cacheEverything: true }
+    });
+    if (!response.ok) throw new Error("fx_http_" + response.status);
+    const data = await response.json();
+    const rate = Number(data?.tether?.cny);
+    if (!Number.isFinite(rate) || rate < 5 || rate > 10) throw new Error("fx_rate_invalid");
+    INTERNAL_CNY_PER_USDT = rate;
+    usdtCnyRateUpdatedAt = now;
+    return rate;
+  } catch {
+    if (INTERNAL_CNY_PER_USDT > 0 && now - usdtCnyRateUpdatedAt < 600000) return INTERNAL_CNY_PER_USDT;
+    throw new Error("usdt_cny_rate_unavailable");
+  }
+}
 const API_MIN_BALANCE_CNY = 500;
-const API_MIN_BALANCE_UNITS = 1250000; // ¥500 at ¥4/USDT and 10,000 internal units/USDT.
 let apiLedgerSchemaReady = false;
 
 function makeReferralCode() {
@@ -461,7 +482,7 @@ async function products(request, env) {
       // Storefront exposes retail prices in CNY only; supplier USD-equivalent values stay server-side.
       stock: Number(row.stock || 0),
       quantity: Number(row.stock || 0),
-      price_cny: (Number(row.price_cny || (Number(row.price_usdt || 0) * 8)) * 2).toFixed(2),
+      price_cny: (Number(row.price_usdt) > 0 ? Number(row.price_usdt) * INTERNAL_CNY_PER_USDT * 2 : Number(row.price_cny || 0) * 2).toFixed(2),
       currency: "CNY",
       is_local_inventory: Boolean(row.is_local_inventory),
       price_verified: Boolean(row.is_local_inventory) || !catalogStale,
@@ -553,7 +574,7 @@ async function productDetail(request, env) {
 
     const catalogUpdatedAt = Number(row.updated_at || 0);
     const catalogStale = !catalogUpdatedAt || now - catalogUpdatedAt > 2400;
-    const basePrice = Number(row.price_cny || 0);
+    const retailPrice = Number(row.price_usdt) > 0 ? Number(row.price_usdt) * INTERNAL_CNY_PER_USDT * 2 : Number(row.price_cny || 0) * 2;
     return reply(request, env, {
       ok: true,
       item: {
@@ -562,7 +583,7 @@ async function productDetail(request, env) {
         category: String(detail?.CateName || row.category_name || "数字商品"),
         description_html: String(detail?.Description || ""),
         icon: String(detail?.Icon || ""),
-        price_cny: (basePrice * 2).toFixed(2),
+        price_cny: retailPrice.toFixed(2),
         purchasable: Boolean(row.purchasable) && (Boolean(row.is_local_inventory) || !catalogStale),
         price_verified: Boolean(row.is_local_inventory) || !catalogStale,
         min_buy: Number(detail?.MinBuy || 0),
@@ -1666,6 +1687,11 @@ export default {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(request, env) });
     try {
+      const fxPaths = new Set(["/api/user/info","/api/user/referrals","/api/products","/api/product-detail","/api/user/orders","/api/user/withdrawals","/api/user/api-billing","/api/v1/account","/api/v1/products","/api/v1/orders"]);
+      if (fxPaths.has(url.pathname) || url.pathname === "/api/buy" || /^\/api\/buy\//.test(url.pathname)) {
+        try { await refreshUsdtCnyRate(); }
+        catch { return reply(request, env, { ok:false, error:"exchange_rate_unavailable", message:"实时汇率暂不可用，请稍后重试。" }, 503); }
+      }
       if (url.pathname === "/health" && request.method === "GET") {
         return reply(request, env, { ok: true, service: "qingtian-shop-api" });
       }
