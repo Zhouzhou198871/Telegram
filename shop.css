@@ -787,3 +787,9 @@ body[data-page="shop"] .product-detail-price-status{margin:0 0 12px}
  body[data-page="shop"] .product-grid{grid-template-columns:1fr}
  body[data-page="shop"] .product-card{padding:17px}
 }
+
+
+/* Product cards open the same detail view from any non-button area. */
+body[data-page="shop"] .shop-product-card{cursor:pointer;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
+body[data-page="shop"] .shop-product-card:hover{transform:translateY(-2px);box-shadow:0 16px 36px rgba(15,23,42,.10)}
+body[data-page="shop"] .shop-product-card:focus-visible{outline:3px solid rgba(37,99,235,.38);outline-offset:3px}
