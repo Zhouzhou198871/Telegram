@@ -229,6 +229,6 @@ test("profile recharge history distinguishes Alipay payment from USDT verificati
 
 test("withdrawal form resets recipient details when payment method changes", () => {
   const withdrawal = read("withdraw.js");
-  assert.match(withdrawal, /holder\.placeholder=usdt\?"可填写收款备注（选填）":"填写支付宝收款人姓名"/);
+  assert.ok(withdrawal.includes('$("holder").placeholder=usdt?"可填写收款备注（选填）":"填写支付宝收款人姓名"'));
   assert.match(withdrawal, /if\(nextMethod!==method\)\{\$\("account"\)\.value="";\$\("holder"\)\.value="";/);
 });
