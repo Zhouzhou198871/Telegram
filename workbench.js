@@ -16,6 +16,7 @@
   return '<table><thead><tr>'+headers.map(x=>'<th>'+esc(x)+'</th>').join("")+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(x=>'<td>'+x+'</td>').join("")+'</tr>').join("")+'</tbody></table>';
  }
  function showBox(id,text,kind=""){const box=$(id);box.className=kind?"wb-status "+kind:"wb-empty";box.textContent=text;}
+ function actionMessage(text,kind=""){const box=$("wbActionMessage");box.textContent=text||"";box.className="wb-status"+(kind?" "+kind:"");box.hidden=!text;}
  async function load(){
   if(loading)return;loading=true;eligible=false;$("wbRefresh").disabled=true;$("wbCreateKey").disabled=true;
   const [info,keys,usage,billing]=await Promise.allSettled([api("/api/user/info"),api("/api/user/api-keys"),api("/api/user/api-usage"),api("/api/user/api-billing")]);
@@ -50,19 +51,20 @@
    const info=document.createElement("div"),strong=document.createElement("strong"),small=document.createElement("small"),btn=document.createElement("button");
    strong.textContent=(k.key_prefix||"qt_live_")+"••••••";small.textContent=(k.label||"API Key")+" · "+(k.revoked?"已撤销":"有效")+" · 创建于 "+date(k.created_at)+(k.last_used_at?" · 最近调用 "+date(k.last_used_at):" · 尚未调用");
    info.append(strong,small);btn.className="wb-btn danger";btn.textContent=k.revoked?"已撤销":"撤销密钥";btn.disabled=!!k.revoked;
-   btn.addEventListener("click",async()=>{if(!confirm("确定撤销此 API 密钥？撤销后将立即失效，且无法恢复。"))return;btn.disabled=true;try{await api("/api/user/api-keys/"+encodeURIComponent(k.id),{method:"DELETE"});await load();}catch(e){btn.disabled=false;alert(e.message==="unauthorized"?"登录状态已失效，请重新登录。":"撤销失败，请稍后重试。");}});
+   btn.addEventListener("click",async()=>{if(!confirm("确定撤销此 API 密钥？撤销后将立即失效，且无法恢复。"))return;btn.disabled=true;actionMessage("正在撤销密钥…");try{await api("/api/user/api-keys/"+encodeURIComponent(k.id),{method:"DELETE"});actionMessage("API 密钥已撤销，该密钥立即失效。","good");await load();}catch(e){btn.disabled=false;actionMessage(e.message==="unauthorized"?"登录状态已失效，正在返回登录页。":"撤销失败，请稍后重试。","warn");}});
    el.append(info,btn);root.append(el);
   });
  }
  async function createKey(){
   if(creating)return;const label=$("wbKeyLabel").value.trim()||"默认 API 密钥";
-  if(label.length>40){alert("密钥名称最多 40 个字符。");return;}
+  if(label.length>40){actionMessage("密钥名称最多 40 个字符，请缩短后重试。","warn");return;}
+  actionMessage("正在创建 API 密钥…");
   creating=true;$("wbCreateKey").disabled=true;$("wbCreateKey").textContent="正在创建…";
   try{
    const d=await api("/api/user/api-keys",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({label})});
    $("wbNewKey").hidden=false;$("wbNewKeyValue").value=d.key.key;$("wbKeyLabel").value="";
-   $("wbNewKey").scrollIntoView({behavior:"smooth",block:"center"});await load();
-  }catch(e){alert(e.message==="api_balance_requirement"?"账户可用余额不足 ¥500，暂不能创建 API 密钥。":e.message==="api_key_limit"?"最多同时保留 5 个有效密钥，请先撤销不再使用的密钥。":e.message==="unauthorized"?"登录状态已失效，请重新登录。":"创建失败，请稍后重试。");}
+   $("wbNewKey").scrollIntoView({behavior:"smooth",block:"center"});actionMessage("密钥创建成功。完整密钥仅显示一次，请立即复制并妥善保存。","good");await load();
+  }catch(e){actionMessage(e.message==="api_balance_requirement"?"账户可用余额不足 ¥500，暂不能创建 API 密钥。":e.message==="api_key_limit"?"最多同时保留 5 个有效密钥，请先撤销不再使用的密钥。":e.message==="unauthorized"?"登录状态已失效，正在返回登录页。":"创建失败，请稍后重试。","warn");}
   finally{creating=false;$("wbCreateKey").textContent="创建 API 密钥";$("wbCreateKey").disabled=!eligible;}
  }
  async function copyNewKey(){
