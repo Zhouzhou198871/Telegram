@@ -304,7 +304,7 @@ async function loadUser() {
 }
 
 let allProducts = [];
-let visibleProductLimit = 48;
+let visibleProductLimit = Number.MAX_SAFE_INTEGER;
 let catalogLoadInFlight = false;
 
 function createProductCover(item) {
@@ -534,7 +534,7 @@ function renderCatalogCategoryStrip(categories, selectedCategory = "") {
     else if(item&&item.icon_url){const img=document.createElement("img");img.src=item.icon_url;img.alt="";img.loading="lazy";img.onerror=()=>img.replaceWith(safeText("span","category-chip-fallback",icons[String(value).toLowerCase()]||"✦"));button.appendChild(img);}
     else button.appendChild(safeText("span","category-chip-fallback",icons[String(value).toLowerCase()]||"✦"));
     button.appendChild(safeText("span","",label));
-    button.addEventListener("click",()=>{$("categoryFilter").value=value;visibleProductLimit=48;renderCatalogCategoryStrip(categories,value);drawFilteredProducts();updateShopHeading();$("productGrid")?.scrollIntoView({behavior:"smooth",block:"start"});});
+    button.addEventListener("click",()=>{$("categoryFilter").value=value;visibleProductLimit=Number.MAX_SAFE_INTEGER;renderCatalogCategoryStrip(categories,value);drawFilteredProducts();updateShopHeading();$("productGrid")?.scrollIntoView({behavior:"smooth",block:"start"});});
     strip.appendChild(button);
   };
   addChip("","全部商品",allProducts[0]);
@@ -1019,9 +1019,9 @@ function initShop() {
     if(event.key==="Escape"&&accountMenu&&!accountMenu.hidden){accountMenu.hidden=true;accountToggle?.setAttribute("aria-expanded","false");accountToggle?.focus();}
   });
   if (!renderProductSubpage()) setShopView("home");
-  $("productSearch").addEventListener("input", () => {visibleProductLimit=48;drawFilteredProducts();updateShopHeading();});
-  $("categoryFilter").addEventListener("change", () => {visibleProductLimit=48;drawFilteredProducts();updateShopHeading();});
-  $("sortProducts").addEventListener("change", () => {visibleProductLimit=48;drawFilteredProducts();});
+  $("productSearch").addEventListener("input", () => {visibleProductLimit=Number.MAX_SAFE_INTEGER;drawFilteredProducts();updateShopHeading();});
+  $("categoryFilter").addEventListener("change", () => {visibleProductLimit=Number.MAX_SAFE_INTEGER;drawFilteredProducts();updateShopHeading();});
+  $("sortProducts").addEventListener("change", () => {visibleProductLimit=Number.MAX_SAFE_INTEGER;drawFilteredProducts();});
   $("loadMoreProducts")?.addEventListener("click",()=>{visibleProductLimit+=48;drawFilteredProducts();});
 
   $("closeModal").addEventListener("click", () => { $("deliveryModal").hidden = true; });
