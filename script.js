@@ -704,6 +704,22 @@ function renderProductSubpage() {
 
   const back = safeText("a", "product-subpage-back", "‹ 返回商品列表");
   back.href = "./shop.html";
+  back.addEventListener("click", event => {
+    // When the detail page was opened from the catalog, restore the exact
+    // previous catalog state (category, filters, scroll position and page).
+    const previous = document.referrer;
+    let cameFromCatalog = false;
+    try {
+      const previousUrl = new URL(previous);
+      cameFromCatalog = previousUrl.origin === window.location.origin &&
+        previousUrl.pathname.replace(/\\/+$/, "") === "/shop.html";
+    } catch {}
+    if (cameFromCatalog && window.history.length > 1) {
+      event.preventDefault();
+      window.history.back();
+    }
+    // Direct links keep the normal href fallback to ./shop.html.
+  });
   page.appendChild(back);
 
   const card = document.createElement("article");
