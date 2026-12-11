@@ -667,7 +667,7 @@ async function pollProductPaymentOrder(orderId,statusNode,createButton) {
         window.location.assign("./order-detail.html?payment_order="+encodeURIComponent(orderId));return;
       }
       if(["failed","expired"].includes(order.status)) {
-        statusNode.textContent=order.status==="expired"?"支付订单已过期，请重新创建订单。":"支付订单创建失败，请返回商品详情后重试。";
+        statusNode.textContent=order.error_code==="payment_received_after_expiry"?"付款到账时间超过 120 秒，订单已作废且未发货，请联系客服处理退款。":order.status==="expired"?"支付订单已过期，请重新创建订单。":"支付订单创建失败，请返回商品详情后重试。";
         createButton.disabled=false;createButton.textContent="重新生成收款码";
         createButton.onclick=()=>window.location.reload();return;
       }
@@ -793,16 +793,20 @@ function renderProductSubpage() {
           const expiresAt=Number(order.payment_expires_at||0);
           const expiryNode=safeText("p","product-payment-notice","支付剩余时间：02:00");
           const securityNotice=safeText("p","product-payment-notice","安全提示：请在倒计时结束前完成付款；超时订单自动作废，请勿向已过期订单转账。");
-          qrPanel.append(expiryNode,securityNotice);
+          const paymentInfoNodes=[];
+          qrPanel.appendChild(expiryNode);
           const updateExpiry=()=>{
             if(!expiresAt)return;
             const remain=Math.max(0,expiresAt-Math.floor(Date.now()/1000));
             const mm=String(Math.floor(remain/60)).padStart(2,"0"),ss=String(remain%60).padStart(2,"0");
             expiryNode.textContent=remain>0?"支付剩余时间："+mm+":"+ss:"支付已超时，订单已作废，请重新创建订单。";
-            if(remain===0){qrPanel.querySelectorAll("img,a").forEach(node=>node.remove());securityNotice.textContent="安全提示：本订单已超过 120 秒有效期并作废。请勿继续转账；如已转账，请联系客服并提供订单号。";createButton.disabled=false;createButton.textContent="重新创建订单";}
+            if(remain===0){
+              qrPanel.querySelectorAll("img,a").forEach(node=>node.remove());
+              paymentInfoNodes.forEach(node=>node.remove());
+              securityNotice.textContent="安全提示：本订单已超过 120 秒有效期并作废。请勿继续转账；如已转账，请联系客服并提供订单号。";
+              createButton.disabled=false;createButton.textContent="重新创建订单";createButton.onclick=()=>window.location.reload();
+            }
           };
-          updateExpiry();
-          const expiryTimer=setInterval(()=>{updateExpiry();if(expiresAt&&Date.now()/1000>=expiresAt+2)clearInterval(expiryTimer);},1000);
           const qrUrl=String(order.qr_image_url||"").trim();
           if(qrUrl) {
             const parsed=new URL(qrUrl,window.location.origin);
@@ -811,8 +815,8 @@ function renderProductSubpage() {
               image.style.cssText="display:block;width:min(280px,100%);height:auto;margin:12px auto;border-radius:12px;background:#fff;padding:10px";qrPanel.appendChild(image);
             }
           }
-          if(order.payment_amount_usdt) qrPanel.appendChild(safeText("p","product-payment-notice","本单应付："+order.payment_amount_usdt+" USDT（TRC20）"));
-          if(order.payment_address) qrPanel.appendChild(safeText("p","product-payment-notice","收款地址："+order.payment_address));
+          if(order.payment_amount_usdt){const n=safeText("p","product-payment-notice","本单应付："+order.payment_amount_usdt+" USDT（TRC20）");qrPanel.appendChild(n);paymentInfoNodes.push(n);}
+          if(order.payment_address){const n=safeText("p","product-payment-notice","收款地址："+order.payment_address);qrPanel.appendChild(n);paymentInfoNodes.push(n);}
           if(order.checkout_url) {
             try {
               const target=new URL(order.checkout_url);
@@ -825,7 +829,10 @@ function renderProductSubpage() {
             } catch {}
           }
           const orderNo=safeText("p","product-payment-notice","商城订单："+order.order_id+" · 应付 ¥"+order.amount_cny+" · 支付中心订单："+(order.qingtianpay_order_no||"已创建"));
-          qrPanel.appendChild(orderNo);
+          qrPanel.append(orderNo,securityNotice);
+          updateExpiry();
+          let expiryTimer=null;
+          if(expiresAt>Math.floor(Date.now()/1000)) expiryTimer=setInterval(()=>{updateExpiry();if(Date.now()/1000>=expiresAt+2)clearInterval(expiryTimer);},1000);
           createButton.textContent="查询支付状态";createButton.disabled=false;
           createButton.onclick=()=>pollProductPaymentOrder(order.order_id,status,createButton);
           await pollProductPaymentOrder(order.order_id,status,createButton);
