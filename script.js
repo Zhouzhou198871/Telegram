@@ -1038,9 +1038,23 @@ function initShop() {
       $("copyDelivery").textContent = "请长按复制";
     }
   });
-  const initialCatalog = Array.isArray(window.__QINGTIAN_INITIAL_PRODUCTS__) ? window.__QINGTIAN_INITIAL_PRODUCTS__ : null;
+  const grid = $("productGrid");
+  const serverCards = grid ? Array.from(grid.querySelectorAll('.shop-product-card[data-server-rendered="true"]')) : [];
+  const initialCatalog = serverCards.length ? serverCards.map(card => ({
+    product_id: card.dataset.productId || "",
+    name: card.querySelector(".product-name")?.textContent || "数字商品",
+    category: card.querySelector(".product-category")?.textContent || "其他商品",
+    description: card.querySelector(".product-description")?.textContent || "",
+    price_cny: Number(card.dataset.priceCny || 0),
+    price_verified: card.dataset.priceVerified === "true",
+    stock: Number(card.dataset.stock || 0),
+    purchasable: card.dataset.purchasable === "true",
+    icon: card.dataset.icon || "",
+    icon_url: card.querySelector(".product-icon-image")?.src || "",
+    image_url: card.querySelector(".product-cover-image")?.src || ""
+  })) : null;
   if (initialCatalog && initialCatalog.length) {
-    const grid = $("productGrid");
+    
     if (grid && !grid.dataset.serverDetailHandler) {
       grid.dataset.serverDetailHandler = "true";
       grid.addEventListener("click", event => {
