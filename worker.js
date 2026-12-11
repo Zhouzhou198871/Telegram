@@ -476,6 +476,58 @@ async function products(request, env) {
   }
 }
 
+
+async function productDetail(request, env) {
+  const url = new URL(request.url);
+  const productId = String(url.searchParams.get("id") || "").trim();
+  if (!productId || productId.length > 100) {
+    return reply(request, env, { ok: false, error: "invalid_product_id" }, 400);
+  }
+  try {
+    const row = await env.DB.prepare(
+      "SELECT product_id,supplier_product_id,name,category_name,price_cny,price_usdt,stock,is_on_sale,purchasable,is_local_inventory,updated_at FROM shop_catalog WHERE product_id=? LIMIT 1"
+    ).bind(productId).first();
+    if (!row) return reply(request, env, { ok: false, error: "product_not_found" }, 404);
+    let detail = {};
+    if (!row.is_local_inventory) {
+      const upstream = await fetch(
+        "https://pay-api.lynli.me:8443/catalog/product?id=" + encodeURIComponent(row.supplier_product_id || productId),
+        { headers: { "Accept": "application/json" }, signal: AbortSignal.timeout(15000) }
+      );
+      if (!upstream.ok) throw new Error("supplier_detail_http_" + upstream.status);
+      const payload = await upstream.json();
+      if (Number(payload?.Code) !== 200 || !payload?.Data || typeof payload.Data !== "object") {
+        throw new Error("supplier_detail_invalid");
+      }
+      detail = payload.Data;
+    }
+    const catalogUpdatedAt = Number(row.updated_at || 0);
+    const catalogStale = !catalogUpdatedAt || Math.floor(Date.now()/1000) - catalogUpdatedAt > 2400;
+    const basePrice = Number(row.price_cny || 0);
+    return reply(request, env, {
+      ok: true,
+      item: {
+        product_id: String(row.product_id),
+        supplier_product_id: String(row.supplier_product_id || row.product_id),
+        name: String(detail.Name || row.name || "数字商品"),
+        category: String(detail.CateName || row.category_name || "数字商品"),
+        description_html: String(detail.Description || ""),
+        icon: String(detail.Icon || ""),
+        price_cny: (basePrice * 2).toFixed(2),
+        stock: Number(row.stock || 0),
+        purchasable: Boolean(row.purchasable) && (Boolean(row.is_local_inventory) || !catalogStale),
+        price_verified: Boolean(row.is_local_inventory) || !catalogStale,
+        min_buy: Number(detail.MinBuy || 0),
+        max_buy: Number(detail.MaxBuy || 0),
+        updated_at: catalogUpdatedAt
+      }
+    });
+  } catch (error) {
+    console.warn("[product_detail_unavailable]", productId, String(error?.message || error).slice(0,120));
+    return reply(request, env, { ok: false, error: "product_detail_unavailable" }, 503);
+  }
+}
+
 async function refund(env, order) {
   const now = Math.floor(Date.now() / 1000);
   // A refund is allowed only for a confirmed failed purchase. If the supplier
@@ -1598,6 +1650,7 @@ export default {
       if (url.pathname === "/api/admin/recharge/confirm" && request.method === "POST") return await confirmRecharge(request, env);
       if (url.pathname === "/api/user/referrals" && request.method === "GET") return await userReferrals(request, env);
       if (url.pathname === "/api/user/orders" && request.method === "GET") return await userOrders(request, env);
+      if (url.pathname === "/api/product-detail" && request.method === "GET") return await productDetail(request, env);
       if (url.pathname === "/api/products" && request.method === "GET") {
         try { await verifyToken(request, env); } catch (e) { return reply(request, env, { ok: false, error: e.message }, 401); }
         return await products(request, env);
