@@ -24,6 +24,11 @@
       }
     });
     const data = await response.json().catch(() => ({}));
+    if (response.status === 401 || ["auth_required", "invalid_token", "token_expired", "token_revoked"].includes(data.error)) {
+      localStorage.removeItem("qingtian_shop_token");
+      location.replace("./auth.html");
+      throw Error("auth_required");
+    }
     if (!response.ok || data.ok === false) throw Error(data.error || "request_failed");
     return data;
   }
@@ -43,7 +48,7 @@
   }
 
   async function load() {
-    if (loading) return;
+    if (loading || document.visibilityState === "hidden") return;
     if (!token()) {
       location.replace("./auth.html");
       return;
@@ -89,7 +94,7 @@
           money(amount + bonus),
           order.payment_method === "USDT_TRC20" ? "USDT（TRC20）" : "支付宝",
           order.status === "pending"
-            ? (order.payment_method === "ALIPAY" ? "待付款" : "待核验")
+            ? (order.payment_method === "ALIPAY" ? "待付款" : "待付款 / 待核验")
             : (statuses[order.status] || order.status)
         ];
         const tr = document.createElement("tr");
@@ -192,4 +197,5 @@
   updateBonusPreview();
   load();
   setInterval(load, 12000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") load(); });
 })();
