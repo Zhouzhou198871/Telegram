@@ -1039,7 +1039,7 @@ function initShop() {
     }
   });
   const initialCatalog = Array.isArray(window.__QINGTIAN_INITIAL_PRODUCTS__) ? window.__QINGTIAN_INITIAL_PRODUCTS__ : null;
-  if (initialCatalog && initialCatalog.length) renderProducts(initialCatalog, { verified: false });
+  if (initialCatalog && initialCatalog.length) renderProducts(initialCatalog, { verified: true });
   else readCachedProducts();
   loadProducts();
   loadUser().catch(error => {
