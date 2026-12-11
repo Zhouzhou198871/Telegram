@@ -72,6 +72,23 @@ CREATE TABLE IF NOT EXISTS password_reset_limits (
   last_sent_at INTEGER NOT NULL
 );
 
+-- Email verification for authenticated account password changes.
+CREATE TABLE IF NOT EXISTS password_change_codes (
+  user_id TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  code_hash TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  sent_at INTEGER NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS password_change_limits (
+  ip_hash TEXT PRIMARY KEY,
+  window_started_at INTEGER NOT NULL,
+  sent_count INTEGER NOT NULL DEFAULT 0,
+  last_sent_at INTEGER NOT NULL
+);
+
 
 -- Verified GitHub OAuth identities linked to existing shop accounts.
 CREATE TABLE IF NOT EXISTS github_identities (
