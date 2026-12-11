@@ -793,3 +793,26 @@ body[data-page="shop"] .product-detail-price-status{margin:0 0 12px}
 body[data-page="shop"] .shop-product-card{cursor:pointer;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
 body[data-page="shop"] .shop-product-card:hover{transform:translateY(-2px);box-shadow:0 16px 36px rgba(15,23,42,.10)}
 body[data-page="shop"] .shop-product-card:focus-visible{outline:3px solid rgba(37,99,235,.38);outline-offset:3px}
+
+
+/* Supplier-backed product detail information: consistent, readable rows on desktop and mobile. */
+body[data-page="shop"] .product-detail-info{display:grid;gap:0;margin:18px 0 22px;border:1px solid #e2eaf4;border-radius:14px;background:rgba(255,255,255,.88);overflow:hidden}
+body[data-page="shop"] .product-detail-info-row{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:12px 15px;border-bottom:1px solid #edf1f7;font-size:13px;line-height:1.6}
+body[data-page="shop"] .product-detail-info-row:last-child{border-bottom:0}
+body[data-page="shop"] .product-detail-info-label{flex:0 0 104px;color:#64748b}
+body[data-page="shop"] .product-detail-info-value{color:#172033;text-align:right;font-weight:700;overflow-wrap:anywhere}
+body[data-page="shop"] .product-detail-load-status{margin:14px 0 0;color:#64748b;font-size:12px;line-height:1.7}
+body[data-page="shop"] .product-detail-description{overflow-wrap:anywhere}
+body[data-page="shop"] .product-detail-description h2,
+body[data-page="shop"] .product-detail-description h3,
+body[data-page="shop"] .product-detail-description h4{margin:16px 0 8px;color:#172033;font-size:15px;letter-spacing:0}
+body[data-page="shop"] .product-detail-description p{margin:8px 0;line-height:1.85}
+body[data-page="shop"] .product-detail-description ul,
+body[data-page="shop"] .product-detail-description ol{padding-left:22px;line-height:1.85}
+body[data-page="shop"] .product-detail-description a{color:#2563eb;text-decoration:underline;overflow-wrap:anywhere}
+body[data-page="shop"] .product-detail-description pre,
+body[data-page="shop"] .product-detail-description code{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:560px){
+ body[data-page="shop"] .product-detail-info-row{gap:10px;padding:11px 12px}
+ body[data-page="shop"] .product-detail-info-label{flex-basis:92px}
+}
