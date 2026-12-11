@@ -751,12 +751,16 @@ async function pollAlipayProductOrder(orderId,statusNode,createButton) {
     try {
       const result=await api("/api/user/product-payments/"+encodeURIComponent(orderId));
       const order=result.order||{};
-      if(order.status==="delivered") {
+      if(order.status==="delivered"&&order.content) {
         statusNode.textContent="支付成功，商品已自动发货。";
         createButton.disabled=true;
         createButton.textContent="支付完成";
-        if(order.content) showDelivery(order.content);
+        showDelivery(order.content);
         return;
+      }
+      if(order.status==="delivered") {
+        statusNode.textContent="支付已确认，正在读取交付内容…";
+        continue;
       }
       if(order.status==="delivery_failed") {
         statusNode.textContent="支付已确认，但上游交付暂未完成，请联系客服处理。订单号："+orderId;
