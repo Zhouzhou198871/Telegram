@@ -487,7 +487,7 @@ test("Vercel sends baseline browser security headers", () => {
 
 
 test("legacy SHA-256 password hashes are upgraded and auth fails closed without required secrets", () => {
-  assert.match(worker, /legacyOk\|\/\^\[a-f0-9\]\{64\}\/i\.test\(user\.password_hash\|\|""\)/);
+  assert.ok(worker.includes('if(legacyOk||/^[a-f0-9]{64}$/i.test(user.password_hash||"")||'));
   assert.match(worker, /if\(!env\.JWT_SECRET\)return reply\(request,env,\{ok:false,error:"auth_not_configured"\},503\)/);
   assert.match(worker, /if\(!env\.CODE_PEPPER\)return reply\(request,env,\{ok:false,error:"auth_not_configured"\},503\)/);
   assert.match(worker, /const ip=requestClientIp\(request\),ipHash=/);
