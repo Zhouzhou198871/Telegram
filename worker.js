@@ -867,6 +867,38 @@ async function _legacyReconcileAlipayRecharge(env, row) {
     // Temporary payment-center failures leave the recharge pending for the next poll.
   }
 }
+async function reconcileProductDelivery(env, order) {
+  if(!order||!["pending_delivery","processing","delivered"].includes(String(order.status))) return order;
+  try {
+    const result=await originRequest(env,"GET","/api/internal/buy/"+encodeURIComponent(String(order.order_id))+"?user_id="+encodeURIComponent(String(order.user_id)));
+    if(result.status==="delivered"&&result.content) {
+      await env.DB.prepare("UPDATE product_payment_orders SET status='delivered',error_code=NULL,updated_at=? WHERE order_id=?")
+        .bind(Math.floor(Date.now()/1000),order.order_id).run();
+    } else if(result.status==="failed") {
+      await env.DB.prepare("UPDATE product_payment_orders SET status='delivery_failed',error_code=?,updated_at=? WHERE order_id=?")
+        .bind(String(result.error_code||"supplier_delivery_failed").slice(0,120),Math.floor(Date.now()/1000),order.order_id).run();
+    }
+  } catch {}
+  return await env.DB.prepare("SELECT * FROM product_payment_orders WHERE order_id=?").bind(order.order_id).first();
+}
+async function reconcileProductPaymentsCron(request,env) {
+  const secret=String(env.CRON_SECRET||"");
+  if(!secret||request.headers.get("Authorization")!=="Bearer "+secret) return reply(request,env,{ok:false,error:"unauthorized"},401);
+  await ensureProductPaymentSchema(env);
+  const rows=await env.DB.prepare("SELECT order_id,status FROM product_payment_orders WHERE status IN ('pending','paid','pending_delivery','processing') ORDER BY created_at ASC LIMIT 100").all();
+  let checked=0,delivered=0,failed=0;
+  for(const row of rows.results||[]) {
+    let order=await env.DB.prepare("SELECT * FROM product_payment_orders WHERE order_id=?").bind(row.order_id).first();
+    if(!order) continue;
+    if(order.status==="pending") order=await reconcileProductPayment(env,order);
+    if(order?.status==="paid") order=await deliverPaidProductOrder(env,order.order_id);
+    if(order&&["pending_delivery","processing","delivered"].includes(String(order.status))) order=await reconcileProductDelivery(env,order);
+    checked++;
+    if(order?.status==="delivered") delivered++;
+    if(order?.status==="delivery_failed") failed++;
+  }
+  return reply(request,env,{ok:true,checked,delivered,delivery_failed:failed});
+}
 async function userProductPayments(request, env, orderId = "") {
   let claims;
   try { claims=await verifyToken(request,env); }
@@ -904,18 +936,14 @@ async function userProductPayments(request, env, orderId = "") {
   if(order.status==="paid") order=await deliverPaidProductOrder(env,orderId);
   let content=null;
   if(["pending_delivery","processing","delivered"].includes(String(order.status))) {
-    try {
-      const result=await originRequest(env,"GET","/api/internal/buy/"+encodeURIComponent(orderId)+"?user_id="+encodeURIComponent(String(claims.sub)));
-      if(result.status==="delivered"&&result.content) {
-        content=String(result.content);
-        await env.DB.prepare("UPDATE product_payment_orders SET status='delivered',error_code=NULL,updated_at=? WHERE order_id=?")
-          .bind(Math.floor(Date.now()/1000),orderId).run();
-      } else if(result.status==="failed") {
-        await env.DB.prepare("UPDATE product_payment_orders SET status='delivery_failed',error_code=?,updated_at=? WHERE order_id=?")
-          .bind(String(result.error_code||"supplier_delivery_failed").slice(0,120),Math.floor(Date.now()/1000),orderId).run();
-      }
-    } catch {}
-    order=await env.DB.prepare("SELECT * FROM product_payment_orders WHERE order_id=? AND user_id=?").bind(orderId,claims.sub).first();
+    const latest=await reconcileProductDelivery(env,order);
+    order=latest||order;
+    if(order.status==="delivered") {
+      try {
+        const result=await originRequest(env,"GET","/api/internal/buy/"+encodeURIComponent(orderId)+"?user_id="+encodeURIComponent(String(claims.sub)));
+        if(result.status==="delivered"&&result.content) content=String(result.content);
+      } catch {}
+    }
   }
   return reply(request,env,{ok:true,order:{order_id:String(order.order_id),product_id:String(order.product_id),amount_cny:Number(order.amount_cny).toFixed(2),payment_method:"ALIPAY",status:String(order.status),checkout_url:order.checkout_url||null,qr_image_url:order.qr_image_url||null,error_code:order.error_code||null,content}});
 }
@@ -1551,6 +1579,7 @@ export default {
       if (url.pathname === "/api/user/profile" && request.method === "POST") return await updateUserProfile(request, env);
       if (url.pathname === "/api/user/change-password" && request.method === "POST") return await changeUserPassword(request, env);
       if (url.pathname === "/api/alipay/notify" && request.method === "POST") return await alipayNotify(request, env);
+      if (url.pathname === "/api/cron/product-payments" && request.method === "GET") return await reconcileProductPaymentsCron(request,env);
       if (url.pathname === "/api/user/recharge-orders" && ["GET","POST"].includes(request.method)) return await userRechargeOrders(request, env);
       if (url.pathname === "/api/user/product-payments" && request.method === "POST") return await userProductPayments(request, env);
       const productPaymentMatch=url.pathname.match(/^\/api\/user\/product-payments\/([a-f0-9-]{36})$/i);
