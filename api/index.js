@@ -5,6 +5,9 @@ import postgres from "postgres";
 import nodemailer from "nodemailer";
 import { createHash, createHmac, timingSafeEqual, createCipheriv, createDecipheriv, createPublicKey, verify as verifySignature } from "node:crypto";
 
+// Fixed server-side retail rule. Admin product editing cannot override upstream markup.
+const RETAIL_PRICE_MULTIPLIER = 2;
+
 export const config = { api: { bodyParser: false } };
 let sqlClient;
 
@@ -539,7 +542,7 @@ async function renderStorefront(res) {
     rows.sort((a,b)=>storefrontPopularityScore(b.name,b.icon,{IsHot:b.is_hot,IsRecommend:b.is_recommend})-storefrontPopularityScore(a.name,a.icon,{IsHot:a.is_hot,IsRecommend:a.is_recommend}) || Number(b.updated_at||0)-Number(a.updated_at||0) || String(a.name||"").localeCompare(String(b.name||"")));
     const products=rows.map(row=>{
       return {product_id:String(row.product_id),name:String(row.name||""),category:String(row.category_name||"其他商品"),
-        price_cny:Number(row.price_cny)*2,price_verified:Boolean(row.is_local_inventory)||fresh,stock:Number(row.stock||0),
+        price_cny:Number(row.price_cny)*RETAIL_PRICE_MULTIPLIER,price_verified:Boolean(row.is_local_inventory)||fresh,stock:Number(row.stock||0),
         purchasable:Boolean(row.purchasable)&&(Boolean(row.is_local_inventory)||fresh),icon:String(row.icon||""),
         image_url:String(row.image_url||""),
         icon_url:storefrontIconUrl(row.icon,row.name),
