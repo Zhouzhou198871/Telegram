@@ -867,6 +867,51 @@ async function _legacyReconcileAlipayRecharge(env, row) {
     // Temporary payment-center failures leave the recharge pending for the next poll.
   }
 }
+async function userProductPayments(request, env, orderId = "") {
+  let claims;
+  try { claims=await verifyToken(request,env); }
+  catch(e) { return reply(request,env,{ok:false,error:e.message},401); }
+  await ensureProductPaymentSchema(env);
+  if(request.method==="POST") {
+    let body;
+    try { body=await request.json(); } catch { return reply(request,env,{ok:false,error:"invalid_json"},400); }
+    const productId=String(body.product_id||"").trim();
+    if(!productId||productId.length>100) return reply(request,env,{ok:false,error:"invalid_product"},400);
+    const product=await env.DB.prepare("SELECT product_id,supplier_product_id,name,price_cny,price_usdt,stock,is_on_sale,purchasable,is_local_inventory,updated_at FROM shop_catalog WHERE product_id=?").bind(productId).first();
+    if(!product||!product.is_on_sale||Number(product.stock||0)<1||!product.purchasable) return reply(request,env,{ok:false,error:"product_unavailable"},409);
+    if(!product.is_local_inventory&&Math.floor(Date.now()/1000)-Number(product.updated_at||0)>180) return reply(request,env,{ok:false,error:"catalog_stale"},409);
+    const supplierCny=Number(product.price_cny),amountCny=(supplierCny*2).toFixed(2);
+    if(!Number.isFinite(supplierCny)||supplierCny<=0||Number(amountCny)<=0) return reply(request,env,{ok:false,error:"invalid_product_price"},503);
+    const orderId=crypto.randomUUID(),now=Math.floor(Date.now()/1000);
+    await env.DB.prepare("INSERT INTO product_payment_orders(order_id,user_id,product_id,supplier_product_id,amount_cny,expected_price_cny,expected_price_usdt,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'pending',?,?)")
+      .bind(orderId,claims.sub,productId,String(product.supplier_product_id||product.product_id),amountCny,String(product.price_cny),String(product.price_usdt),now,now).run();
+    try {
+      const checkout=await createAlipayCheckout(env,orderId,amountCny,"晴天号铺商品："+String(product.name||"数字商品"),claims.sub);
+      await env.DB.prepare("UPDATE product_payment_orders SET qingtianpay_order_no=?,checkout_url=?,qr_image_url=?,updated_at=? WHERE order_id=?")
+        .bind(checkout.order_no,checkout.checkout_url,checkout.qr_image_url,Math.floor(Date.now()/1000),orderId).run();
+      return reply(request,env,{ok:true,order:{order_id:orderId,product_id:productId,amount_cny:amountCny,payment_method:"ALIPAY",status:"pending",checkout_url:checkout.checkout_url,qr_image_url:checkout.qr_image_url}});
+    } catch(error) {
+      await env.DB.prepare("UPDATE product_payment_orders SET status='failed',error_code=?,updated_at=? WHERE order_id=?")
+        .bind(String(error?.message||"alipay_checkout_create_failed").slice(0,120),Math.floor(Date.now()/1000),orderId).run();
+      console.error("[alipay_product_checkout_failed]",String(error?.message||error));
+      return reply(request,env,{ok:false,error:error?.message==="qingtianpay_not_configured"?"payment_service_not_configured":"alipay_checkout_create_failed"},503);
+    }
+  }
+  if(request.method!=="GET"||!orderId) return reply(request,env,{ok:false,error:"method_not_allowed"},405);
+  let order=await env.DB.prepare("SELECT * FROM product_payment_orders WHERE order_id=? AND user_id=?").bind(orderId,claims.sub).first();
+  if(!order) return reply(request,env,{ok:false,error:"order_not_found"},404);
+  if(order.status==="pending") order=await reconcileProductPayment(env,order);
+  if(["paid","pending_delivery","processing"].includes(String(order.status))) order=await deliverPaidProductOrder(env,orderId);
+  let content=null;
+  if(order.status==="delivered") {
+    try {
+      const result=await originRequest(env,"GET","/api/internal/buy/"+encodeURIComponent(orderId)+"?user_id="+encodeURIComponent(String(claims.sub)));
+      if(result.status==="delivered"&&result.content) content=String(result.content);
+    } catch {}
+  }
+  return reply(request,env,{ok:true,order:{order_id:String(order.order_id),product_id:String(order.product_id),amount_cny:Number(order.amount_cny).toFixed(2),payment_method:"ALIPAY",status:String(order.status),checkout_url:order.checkout_url||null,qr_image_url:order.qr_image_url||null,error_code:order.error_code||null,content}});
+}
+
 async function userRechargeOrders(request, env) {
   let claims;
   try { claims = await verifyToken(request, env); }
@@ -1499,6 +1544,9 @@ export default {
       if (url.pathname === "/api/user/change-password" && request.method === "POST") return await changeUserPassword(request, env);
       if (url.pathname === "/api/alipay/notify" && request.method === "POST") return await alipayNotify(request, env);
       if (url.pathname === "/api/user/recharge-orders" && ["GET","POST"].includes(request.method)) return await userRechargeOrders(request, env);
+      if (url.pathname === "/api/user/product-payments" && request.method === "POST") return await userProductPayments(request, env);
+      const productPaymentMatch=url.pathname.match(/^\/api\/user\/product-payments\/([a-f0-9-]{36})$/i);
+      if (productPaymentMatch && request.method === "GET") return await userProductPayments(request,env,productPaymentMatch[1]);
       if (url.pathname === "/api/user/withdrawals" && ["GET","POST"].includes(request.method)) return await userWithdrawals(request, env);
       if (url.pathname === "/api/admin/withdrawals/resolve" && request.method === "POST") return await resolveUserWithdrawal(request, env);
       if (url.pathname === "/api/user/api-keys" && ["GET","POST"].includes(request.method)) return await userApiKeys(request, env);
