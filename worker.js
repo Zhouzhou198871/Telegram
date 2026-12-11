@@ -438,23 +438,41 @@ async function userReferrals(request, env) {
   catch (e) { return reply(request, env, { ok: false, error: e.message }, 401); }
   const user = await findUserById(env, claims.sub);
   if (!user) return reply(request, env, { ok: false, error: "user_not_found" }, 404);
+  await ensureWebPurchaseFxSchema(env);
   const referralCode = await ensureReferralCode(env, user);
-  const [count, totals, rewards] = await Promise.all([
+  const url = new URL(request.url);
+  const page = Math.max(1, Math.min(100000, Number.parseInt(url.searchParams.get("page") || "1", 10) || 1));
+  const limit = 8;
+  const [count, rewardCount, totals, rewards] = await Promise.all([
     env.DB.prepare("SELECT COUNT(*) AS total FROM users WHERE referrer_user_id=? AND verify_code IS NULL").bind(user.id).first(),
-    env.DB.prepare("SELECT COALESCE(SUM(amount_units),0) AS total FROM referral_rewards WHERE referrer_user_id=? AND credited_at IS NOT NULL").bind(user.id).first(),
-    env.DB.prepare("SELECT r.amount_units,r.created_at,u.email FROM referral_rewards r JOIN users u ON u.id=r.referred_user_id WHERE r.referrer_user_id=? AND r.credited_at IS NOT NULL ORDER BY r.created_at DESC LIMIT 50").bind(user.id).all()
+    env.DB.prepare("SELECT COUNT(*) AS total FROM referral_rewards WHERE referrer_user_id=? AND credited_at IS NOT NULL").bind(user.id).first(),
+    env.DB.prepare("SELECT COALESCE(SUM(r.amount_units * COALESCE(p.exchange_rate_cny, ?)),0) AS total FROM referral_rewards r LEFT JOIN web_purchases p ON p.order_id=r.order_id AND p.user_id=r.referred_user_id WHERE r.referrer_user_id=? AND r.credited_at IS NOT NULL").bind(INTERNAL_CNY_PER_USDT, user.id).first(),
+    env.DB.prepare("SELECT r.order_id,r.amount_units,r.created_at,u.nickname,u.tg_user_id,p.amount_units AS order_amount_units,p.exchange_rate_cny,p.created_at AS order_created_at,c.name AS product_name FROM referral_rewards r JOIN users u ON u.id=r.referred_user_id LEFT JOIN web_purchases p ON p.order_id=r.order_id AND p.user_id=r.referred_user_id LEFT JOIN shop_catalog c ON c.product_id=p.product_id WHERE r.referrer_user_id=? AND r.credited_at IS NOT NULL ORDER BY r.created_at DESC LIMIT ? OFFSET ?").bind(user.id, limit, (page - 1) * limit).all()
   ]);
-  const totalUnits = Number(totals?.total || 0);
+  const rewardTotal = Number(rewardCount?.total || 0);
   return reply(request, env, {
-    ok: true, referral_code: referralCode,
+    ok: true,
+    referral_code: referralCode,
     referral_url: "https://shop.lynli.me/auth.html?ref=" + encodeURIComponent(referralCode),
     invited_count: Number(count?.total || 0),
-    reward_cny: (totalUnits / 10000 * INTERNAL_CNY_PER_USDT).toFixed(2),
-    rewards: (rewards.results || []).map(row => ({
-      email: String(row.email || "").replace(/^(.{2}).+(@.*)$/, "$1***$2"),
-      amount_cny: (Number(row.amount_units || 0) / 10000 * Number(row.exchange_rate_cny || INTERNAL_CNY_PER_USDT)).toFixed(2),
-      created_at: Number(row.created_at || 0)
-    }))
+    reward_cny: (Number(totals?.total || 0) / 10000).toFixed(2),
+    reward_count: rewardTotal,
+    page,
+    limit,
+    total_pages: Math.max(1, Math.ceil(rewardTotal / limit)),
+    rewards: (rewards.results || []).map(row => {
+      const rate = Number(row.exchange_rate_cny || INTERNAL_CNY_PER_USDT);
+      return {
+        friend_name: String(row.nickname || "好友"),
+        friend_id: row.tg_user_id == null ? "" : String(row.tg_user_id),
+        order_id: String(row.order_id || ""),
+        product_name: String(row.product_name || "商品订单"),
+        order_amount_cny: row.order_amount_units == null ? "" : (Number(row.order_amount_units) / 10000 * rate).toFixed(2),
+        commission_rate: "5%",
+        amount_cny: (Number(row.amount_units || 0) / 10000 * rate).toFixed(2),
+        created_at: Number(row.order_created_at || row.created_at || 0)
+      };
+    })
   });
 }
 
@@ -1282,7 +1300,7 @@ async function publicApiProducts(request,env,productId=null) {
   let items=payload.items||[];
   if(productId) items=items.filter(x=>String(x.product_id)===productId);
   if(productId&&!items.length){await recordApiUsage(env,auth.row,endpoint,"GET",404);return reply(request,env,{ok:false,error:"product_not_found"},404);}
-  const publicItems=items.map(x=>({product_id:x.product_id,name:x.name,category:x.category,icon:x.icon,icon_url:x.icon_url,is_hot:x.is_hot,is_recommend:x.is_recommend,price_cny:x.price_cny,stock:x.stock,quantity:x.quantity,available_quantity:x.stock,currency:"CNY",price_verified:x.price_verified,purchasable:x.purchasable}));
+  const publicItems=items.map(x=>({product_id:x.product_id,name:x.name,category:x.category,icon:x.icon,icon_url:x.icon_url,is_hot:x.is_hot,is_recommend:x.is_recommend,price_cny:x.price_cny,currency:"CNY",purchasable:x.purchasable}));
   await recordApiUsage(env,auth.row,endpoint,"GET",200);
   return reply(request,env,{ok:true,count:publicItems.length,updated_at:payload.updated_at,catalog_stale:payload.catalog_stale,items:publicItems});
 }
