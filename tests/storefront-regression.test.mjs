@@ -453,3 +453,34 @@ test("Alipay callback payment timestamps are interpreted in GMT+8, independent o
   const callback=worker.slice(worker.indexOf("async function alipayNotify("),worker.indexOf("async function reconcileQingtianPayRecharge("));
   assert.ok(callback.includes("alipayPaidAtUnix(p.gmt_payment||p.notify_time,now)"));
 });
+
+
+test("authentication endpoints have server-side rate limits and atomic one-time verification", () => {
+  assert.match(worker, /auth_rate_limits/);
+  assert.match(worker, /send-ip:/);
+  assert.match(worker, /send-email:/);
+  assert.match(worker, /login-ip:/);
+  assert.match(worker, /login-email:/);
+  assert.match(worker, /code_attempts<5 RETURNING code_attempts/);
+  assert.match(worker, /UPDATE password_resets SET attempts=attempts\+1 WHERE email=\? AND expires_at>=\? AND attempts<5 RETURNING/);
+  assert.match(worker, /UPDATE password_change_codes SET attempts=attempts\+1 WHERE user_id=\? AND expires_at>=\? AND attempts<5 RETURNING/);
+  assert.match(worker, /constantTimeStringEqual\(sig,p\[2\]\)/);
+});
+
+test("legacy authentication uses PBKDF2, throttles attempts, and migrates old hashes on login", () => {
+  const api = read("api/index.js");
+  assert.match(api, /pbkdf2Sync/);
+  assert.match(api, /consumeLegacyAuthLimit/);
+  assert.match(api, /passwordCheck\.needsUpgrade/);
+  assert.match(api, /bodySize > 5 \* 1024 \* 1024/);
+});
+
+test("Vercel sends baseline browser security headers", () => {
+  const config = JSON.parse(read("vercel.json"));
+  const headers = config.headers?.flatMap(item => item.headers || []) || [];
+  const values = Object.fromEntries(headers.map(item => [item.key, item.value]));
+  assert.equal(values["X-Content-Type-Options"], "nosniff");
+  assert.equal(values["X-Frame-Options"], "DENY");
+  assert.equal(values["Referrer-Policy"], "strict-origin-when-cross-origin");
+  assert.match(values["Strict-Transport-Security"] || "", /max-age=31536000/);
+});
