@@ -447,7 +447,7 @@ async function products(request, env) {
     const catalogUpdatedAt = Number(state?.catalog_updated_at || 0);
     const catalogStale = !catalogUpdatedAt || Math.floor(Date.now()/1000) - catalogUpdatedAt > 180;
     const result = await env.DB.prepare(
-      "SELECT product_id,supplier_product_id,name,category_name,source->>'Icon' AS icon,source->>'IsHot' AS is_hot,source->>'IsRecommend' AS is_recommend,COALESCE(source->>'Description',source->>'Desc',source->>'Summary',source->>'Content','') AS description,price_usdt,price_cny,stock,is_local_inventory,purchasable FROM shop_catalog WHERE is_on_sale=TRUE AND stock>0 ORDER BY category_id,name"
+      "SELECT product_id,supplier_product_id,name,category_name,source->>'Icon' AS icon,source->>'IsHot' AS is_hot,source->>'IsRecommend' AS is_recommend,COALESCE(source->>'Description',source->>'Desc',source->>'Summary',source->>'Content','') AS description,price_usdt,price_cny,stock,is_local_inventory,purchasable FROM shop_catalog WHERE is_on_sale=TRUE ORDER BY category_id,name"
     ).all();
     const items = (result.results || []).map(row => ({
       product_id: row.product_id,
