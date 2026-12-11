@@ -909,6 +909,7 @@ function renderProductSubpage() {
   const detailLoadStatus = safeText("p", "product-detail-load-status", "正在读取该商品的完整上游详情…");
   card.append(category, title, detailBadges, detailInfo, priceLabel, price, ...(detailPriceAvailable ? [] : [safeText("p", "product-price-status product-detail-price-status", "价格信息待核实，暂不支持下单")]), sku, descriptionTitle, description, detailLoadStatus);
 
+  let paymentAmountNode = null;
   if (view === "product") {
     const methodTitle = safeText("h2", "product-detail-section-title", "选择支付方式");
     const methods = document.createElement("div");
@@ -926,7 +927,7 @@ function renderProductSubpage() {
     card.append(methodTitle, methods);
   } else {
     const methodTitle = safeText("h2", "product-detail-section-title", view === "alipay" ? "支付宝支付" : "USDT 支付");
-    const amount = safeText("div", "product-detail-price", "应付金额：" + formatPrice(item.price_cny));
+    paymentAmountNode = safeText("div", "product-detail-price", "应付金额：" + formatPrice(item.price_cny));
     const backToDetail = safeText("a", "product-payment-back", "返回商品详情");
     backToDetail.href = "./shop.html?" + new URLSearchParams({ view: "product", product_id: productId }).toString();
     if(view==="alipay") {
@@ -970,7 +971,7 @@ function renderProductSubpage() {
           createButton.textContent="重新生成收款码";
         }
       };
-      card.append(methodTitle,amount,note,createButton,qrPanel,status,backToDetail);
+      card.append(methodTitle,paymentAmountNode,note,createButton,qrPanel,status,backToDetail);
     } else {
       const note=safeText("p","product-payment-notice","USDT（TRC20）收款地址与链上到账监听尚未配置完成，当前暂不开放，不会显示或生成未验证的收款地址。");
       card.append(methodTitle,amount,note,backToDetail);
@@ -1011,7 +1012,7 @@ function renderProductSubpage() {
     detailLoadStatus.textContent = detail.purchasable && verified
       ? "商品详情已同步，当前可下单。"
       : "商品详情已同步，但当前库存或价格状态暂不支持下单。";
-    if (amount) amount.textContent = "应付金额：" + formatPrice(detail.price_cny);
+    if (paymentAmountNode) paymentAmountNode.textContent = "应付金额：" + formatPrice(detail.price_cny);
   }).catch(() => {
     if (page.contains(card)) {
       detailLoadStatus.textContent = "暂时无法读取该商品的上游详情，请稍后刷新重试。";
