@@ -46,7 +46,7 @@ async function loadPaymentOrder(){
   const data=await api("/api/user/product-payments/"+encodeURIComponent(paymentOrderId)),order=data.order;
   if(!order||String(order.order_id)!==paymentOrderId)throw Error("order_not_found");
   render(order,order,true);
-  if(["pending","paid","pending_delivery","processing"].includes(String(order.status)))setTimeout(loadPaymentOrder,5000);
+  if(["creating","pending","paid","pending_delivery","processing"].includes(String(order.status)))setTimeout(loadPaymentOrder,5000);
  }catch(e){$("detailLoading").textContent=e.message==="unauthorized"?"登录已失效，请重新登录":e.message==="order_not_found"?"订单不存在或不属于当前账户":"订单详情读取失败，请刷新重试";}
 }
 (async()=>{
