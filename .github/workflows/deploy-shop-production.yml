@@ -35,3 +35,4 @@ jobs:
 
 # Production deployments are handled by the Vercel Git integration on pushes to main.
 # Do not create a second deployment from GitHub Actions.
+# Re-trigger Vercel's connected Git production build after the previous push was missed.
