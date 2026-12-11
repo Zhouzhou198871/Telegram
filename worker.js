@@ -1152,8 +1152,9 @@ async function userWithdrawals(request, env) {
   const method=String(body.payment_method||"").toUpperCase(), account=String(body.account||"").trim(), holder=String(body.holder_name||"").trim();
   if (!["ALIPAY","USDT_TRC20"].includes(method) || !account || account.length>120 || holder.length>80 || (method==="ALIPAY"&&!holder) || (method==="USDT_TRC20"&&!/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(account))) return reply(request,env,{ok:false,error:"invalid_withdrawal_details"},400);
   const id=crypto.randomUUID(), now=Math.floor(Date.now()/1000);
+  const minimumWithdrawalUnits = Math.ceil(100 / INTERNAL_CNY_PER_USDT * 10000);
   try {
-    await env.DB.prepare("INSERT INTO user_withdrawals(id,user_id,amount_units,payment_method,account_value,holder_name,status,created_at,updated_at) SELECT ?,id,balance_units,?,?,?,'pending',?,? FROM users WHERE id=? AND balance_units>=250000 AND NOT EXISTS (SELECT 1 FROM user_withdrawals WHERE user_id=? AND status='pending')")
+    await env.DB.prepare(`INSERT INTO user_withdrawals(id,user_id,amount_units,payment_method,account_value,holder_name,status,created_at,updated_at) SELECT ?,id,balance_units,?,?,?,'pending',?,? FROM users WHERE id=? AND balance_units>=${minimumWithdrawalUnits} AND NOT EXISTS (SELECT 1 FROM user_withdrawals WHERE user_id=? AND status='pending')`)
       .bind(id,method,account,holder,now,now,claims.sub,claims.sub).run();
   } catch {
     const pending=await env.DB.prepare("SELECT id FROM user_withdrawals WHERE user_id=? AND status='pending' LIMIT 1").bind(claims.sub).first();
@@ -1193,14 +1194,14 @@ async function userApiKeys(request, env) {
   catch (e) { return reply(request, env, { ok: false, error: e.message }, 401); }
   if (request.method === "GET") {
     const result = await env.DB.prepare("SELECT id,key_prefix,label,created_at,last_used_at,revoked_at FROM user_api_keys WHERE user_id=? ORDER BY created_at DESC LIMIT 20").bind(claims.sub).all();
-    return reply(request, env, { ok: true, eligible: (await env.DB.prepare("SELECT balance_units FROM users WHERE id=?").bind(claims.sub).first()).balance_units >= API_MIN_BALANCE_UNITS,
+    return reply(request, env, { ok: true, eligible: (await env.DB.prepare("SELECT balance_units FROM users WHERE id=?").bind(claims.sub).first()).balance_units >= Math.ceil(API_MIN_BALANCE_CNY / INTERNAL_CNY_PER_USDT * 10000),
       required_cny: API_MIN_BALANCE_CNY,
       keys: (result.results || []).map(row => ({ id: row.id, key_prefix: row.key_prefix, label: row.label, created_at: Number(row.created_at), last_used_at: row.last_used_at ? Number(row.last_used_at) : null, revoked: Boolean(row.revoked_at) })) });
   }
   let body;
   try { body = await request.json(); } catch { return reply(request, env, { ok: false, error: "invalid_json" }, 400); }
   const user = await env.DB.prepare("SELECT balance_units FROM users WHERE id=?").bind(claims.sub).first();
-  if (!user || Number(user.balance_units || 0) < API_MIN_BALANCE_UNITS) return reply(request, env, { ok: false, error: "api_balance_requirement", required_cny: API_MIN_BALANCE_CNY }, 403);
+  if (!user || Number(user.balance_units || 0) < Math.ceil(API_MIN_BALANCE_CNY / INTERNAL_CNY_PER_USDT * 10000)) return reply(request, env, { ok: false, error: "api_balance_requirement", required_cny: API_MIN_BALANCE_CNY }, 403);
   const active = await env.DB.prepare("SELECT COUNT(*) AS total FROM user_api_keys WHERE user_id=? AND revoked_at IS NULL").bind(claims.sub).first();
   if (Number(active?.total || 0) >= 5) return reply(request, env, { ok: false, error: "api_key_limit" }, 409);
   const label = String(body.label || "默认 API 密钥").trim().slice(0, 40) || "默认 API 密钥";
@@ -1246,7 +1247,7 @@ async function apiKeyContext(request, env, endpoint) {
   if(!row) return {error:reply(request,env,{ok:false,error:"invalid_api_key"},401)};
   const balance=Number(row.balance_units||0),now=Math.floor(Date.now()/1000);
   await env.DB.prepare("UPDATE user_api_keys SET last_used_at=? WHERE id=?").bind(now,row.key_id).run();
-  if(balance<API_MIN_BALANCE_UNITS){
+  if(balance<Math.ceil(API_MIN_BALANCE_CNY / INTERNAL_CNY_PER_USDT * 10000)){
     await env.DB.prepare("INSERT INTO user_api_usage(id,key_id,user_id,endpoint,method,status_code,created_at) VALUES(?,?,?,?,?,403,?)").bind(crypto.randomUUID(),row.key_id,row.user_id,endpoint,request.method,now).run();
     return {error:reply(request,env,{ok:false,error:"api_balance_requirement",required_cny:API_MIN_BALANCE_CNY,balance_cny:(balance/10000*INTERNAL_CNY_PER_USDT).toFixed(2),message:"API 调用账户余额必须保持不低于 ¥500。"},403)};
   }
@@ -1538,7 +1539,7 @@ async function adminApiKeys(request, env) {
  if(!validEmail(email)||!label)return reply(request,env,{ok:false,error:"invalid_api_key_request"},400);
  const user=await env.DB.prepare("SELECT id,email,balance_units FROM users WHERE lower(email)=?").bind(email).first();
  if(!user)return reply(request,env,{ok:false,error:"user_not_found"},404);
- if(Number(user.balance_units||0)<API_MIN_BALANCE_UNITS)return reply(request,env,{ok:false,error:"api_balance_requirement",required_cny:API_MIN_BALANCE_CNY},403);
+ if(Number(user.balance_units||0)<Math.ceil(API_MIN_BALANCE_CNY / INTERNAL_CNY_PER_USDT * 10000))return reply(request,env,{ok:false,error:"api_balance_requirement",required_cny:API_MIN_BALANCE_CNY},403);
  const active=await env.DB.prepare("SELECT COUNT(*) AS total FROM user_api_keys WHERE user_id=? AND revoked_at IS NULL").bind(user.id).first();
  if(Number(active?.total||0)>=5)return reply(request,env,{ok:false,error:"api_key_limit"},409);
  const key="qt_live_"+hexBytes(crypto.getRandomValues(new Uint8Array(32)));
