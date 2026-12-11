@@ -98,6 +98,12 @@ test("authenticated password changes require a short-lived email code and revoke
   assert.match(read("profile.js"), /\/api\/user\/change-password\/send-code/);
   assert.match(read("schema.sql"), /CREATE TABLE IF NOT EXISTS password_change_limits/);
 });
+test("login page includes a working return-to-storefront-home link", () => {
+  const auth = read("auth.html");
+  assert.match(auth, /class="go-home" href="\/" aria-label="返回晴天商城首页"/);
+  assert.match(auth, /\.go-home\{display:block/);
+});
+
 test("core account and order pages remain present", () => {
   for (const path of ["orders.html", "profile.html", "invite.html", "workbench.html", "recharge.html", "withdraw.html"]) {
     assert.ok(existsSync(new URL("../" + path, import.meta.url)), path + " must not be removed by a storefront-only change");
