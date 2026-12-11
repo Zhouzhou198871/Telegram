@@ -219,3 +219,10 @@ test("all six account pages refresh the shared stylesheet and handle auth failur
   assert.match(read("recharge.js"), /document\.visibilityState === "hidden"/);
   assert.match(read("recharge.js"), /待付款 \/ 待核验/);
 });
+
+test("profile recharge history distinguishes Alipay payment from USDT verification", () => {
+  const profile = read("profile.js");
+  assert.match(profile, /order\.payment_method==="ALIPAY"\?"待付款":"待付款 \/ 待核验"/);
+  assert.match(profile, /failed:"支付失败"/);
+  assert.match(profile, /?"USDT（TRC20）":"支付宝"/);
+});
