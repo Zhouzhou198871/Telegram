@@ -42,7 +42,7 @@ test("supplier HTML remains sanitized before it is inserted", () => {
 
 test("USDT and Alipay subpages keep their own payment amount node", () => {
   assert.match(script, /let paymentAmountNode = null/);
-  assert.match(script, /card\.append\(methodTitle,paymentAmountNode,note,backToDetail\)/);
+  assert.match(script, /card\.append\(methodTitle,paymentAmountNode,note,createButton,qrPanel,status,backToDetail\)/);
   assert.doesNotMatch(script, /card\.append\(methodTitle,amount,note,backToDetail\)/);
   assert.match(script, /view\s*===\s*"alipay_wap"/);
 });
@@ -231,7 +231,7 @@ test("recharge history labels estimated credit instead of implying unpaid orders
 
 
 test("recharge minimum is ¥10 and the 5 percent bonus is proportional on the full amount", () => {
-  assert.match(worker, /cents < 1000/);
+  assert.match(worker, /cents<1000/);
   assert.match(worker, /Math\.round\(cents \* 0\.05\)/);
   assert.match(read("recharge.html"), /min="10\.00"/);
   assert.match(read("recharge.html"), /充值 ¥10 赠送 ¥0\.50/);
