@@ -112,3 +112,21 @@ test("computed fixed retail prices remain visible even when the catalog freshnes
   assert.match(apiIndex, /const priceStatus="";/);
   assert.match(apiIndex, /purchasable:Boolean\(row\.purchasable\)&&\(Boolean\(row\.is_local_inventory\)\|\|fresh\)/);
 });
+
+
+test("public product API does not expose stock counts or catalog verification internals", () => {
+  assert.match(worker, /const publicItems=items\.map\(x=>\(\{product_id:x\.product_id,name:x\.name,category:x\.category,icon:x\.icon,icon_url:x\.icon_url,is_hot:x\.is_hot,is_recommend:x\.is_recommend,price_cny:x\.price_cny,currency:"CNY",purchasable:x\.purchasable\}\)\)/);
+  assert.doesNotMatch(worker.slice(worker.indexOf("const publicItems="), worker.indexOf("await recordApiUsage", worker.indexOf("const publicItems="))), /stock:|quantity:|price_verified:/);
+});
+
+test("referral reward details use the original order exchange rate and paginate eight rows", () => {
+  const start = worker.indexOf("async function userReferrals(request, env)");
+  const end = worker.indexOf("\nasync function products(request, env)", start);
+  const source = worker.slice(start, end);
+  assert.match(source, /p\.exchange_rate_cny/);
+  assert.match(source, /const limit = 8/);
+  assert.match(source, /friend_name:/);
+  assert.match(source, /friend_id:/);
+  assert.match(source, /order_amount_cny:/);
+  assert.match(source, /commission_rate: "5%"/);
+});
