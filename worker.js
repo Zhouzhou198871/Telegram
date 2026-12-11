@@ -449,7 +449,7 @@ async function userReferrals(request, env) {
     reward_cny: (totalUnits / 10000 * INTERNAL_CNY_PER_USDT).toFixed(2),
     rewards: (rewards.results || []).map(row => ({
       email: String(row.email || "").replace(/^(.{2}).+(@.*)$/, "$1***$2"),
-      amount_cny: (Number(row.amount_units || 0) / 10000 * INTERNAL_CNY_PER_USDT).toFixed(2),
+      amount_cny: (Number(row.amount_units || 0) / 10000 * Number(row.exchange_rate_cny || INTERNAL_CNY_PER_USDT)).toFixed(2),
       created_at: Number(row.created_at || 0)
     }))
   });
@@ -650,6 +650,12 @@ async function syncServerStatus(env, purchase, user) {
   return data;
 }
 
+let webPurchaseFxSchemaReady = false;
+async function ensureWebPurchaseFxSchema(env) {
+  if (webPurchaseFxSchemaReady) return;
+  await env.DB.prepare("ALTER TABLE web_purchases ADD COLUMN IF NOT EXISTS exchange_rate_cny NUMERIC(12,6)").run();
+  webPurchaseFxSchemaReady = true;
+}
 async function buy(request, env) {
   let claims;
   try { claims = await verifyToken(request, env); }
@@ -674,6 +680,7 @@ async function buy(request, env) {
     return reply(request, env, { ok: false, error: "catalog_stale", message: "商品价格和库存正在同步，请稍后重试。" }, 409);
   }
   if (!product.purchasable) return reply(request, env, { ok: false, error: "product_not_enabled_for_purchase" }, 409);
+  await ensureWebPurchaseFxSchema(env);
   const amount = amountUnits((Number(product.price_usdt) * 2).toFixed(4));
   if (!amount) return reply(request, env, { ok: false, error: "invalid_product_price" }, 503);
 
@@ -689,8 +696,8 @@ async function buy(request, env) {
         "UPDATE users SET balance_units=balance_units-?,balance=printf('%.4f',(balance_units-?)/10000.0),updated_at=? WHERE id=? AND balance_units>=? AND NOT EXISTS(SELECT 1 FROM web_purchases WHERE user_id=? AND idempotency_key=?)"
       ).bind(amount, amount, now, user.id, amount, user.id, idem),
       env.DB.prepare(
-        "INSERT INTO web_purchases (order_id,user_id,product_id,amount,amount_units,status,idempotency_key,created_at,updated_at) SELECT ?,?,?,?,?, 'reserved',?,?,? WHERE changes()=1"
-      ).bind(orderId, user.id, productId, money(amount), amount, idem, now, now)
+        "INSERT INTO web_purchases (order_id,user_id,product_id,amount,amount_units,status,idempotency_key,created_at,updated_at,exchange_rate_cny) SELECT ?,?,?,?,?, 'reserved',?,?,?,? WHERE changes()=1"
+      ).bind(orderId, user.id, productId, money(amount), amount, idem, now, now, INTERNAL_CNY_PER_USDT)
     ]);
     if (Number(results[1]?.meta?.changes || 0) !== 1) {
       purchase = await env.DB.prepare(
@@ -766,7 +773,7 @@ async function userOrders(request, env) {
   const [count, result] = await Promise.all([
     env.DB.prepare("SELECT COUNT(*) AS total FROM web_purchases WHERE user_id=?").bind(claims.sub).first(),
     env.DB.prepare(
-      "SELECT p.order_id,p.product_id,p.amount_units,p.status,p.error_code,p.created_at,p.updated_at,c.name AS product_name FROM web_purchases p LEFT JOIN shop_catalog c ON c.product_id=p.product_id WHERE p.user_id=? ORDER BY p.created_at DESC LIMIT ? OFFSET ?"
+      "SELECT p.order_id,p.product_id,p.amount_units,p.exchange_rate_cny,p.status,p.error_code,p.created_at,p.updated_at,c.name AS product_name FROM web_purchases p LEFT JOIN shop_catalog c ON c.product_id=p.product_id WHERE p.user_id=? ORDER BY p.created_at DESC LIMIT ? OFFSET ?"
     ).bind(claims.sub, limit, (page - 1) * limit).all()
   ]);
   const orders = (result.results || []).map(row => ({
@@ -796,7 +803,7 @@ async function buyStatus(request, env, orderId) {
     order_id: orderId,
     product_id: String(purchase.product_id || ""),
     product_name: String(purchase.product_name || purchase.product_id || "数字商品"),
-    amount_cny: (Number(purchase.amount_units || 0) / 10000 * INTERNAL_CNY_PER_USDT).toFixed(2),
+    amount_cny: (Number(purchase.amount_units || 0) / 10000 * Number(purchase.exchange_rate_cny || INTERNAL_CNY_PER_USDT)).toFixed(2),
     created_at: Number(purchase.created_at || 0),
     updated_at: Number(purchase.updated_at || 0)
   };
@@ -1280,7 +1287,7 @@ async function publicApiOrders(request,env) {
   if(request.method==="GET"){
     const rows=await env.DB.prepare("SELECT p.order_id,p.product_id,p.amount_units,p.status,p.error_code,p.created_at,p.updated_at,c.name AS product_name FROM web_purchases p LEFT JOIN shop_catalog c ON c.product_id=p.product_id WHERE p.user_id=? ORDER BY p.created_at DESC LIMIT 100").bind(auth.row.user_id).all();
     await recordApiUsage(env,auth.row,endpoint,"GET",200);
-    return reply(request,env,{ok:true,count:(rows.results||[]).length,orders:(rows.results||[]).map(x=>({order_id:x.order_id,product_id:x.product_id,product_name:x.product_name||x.product_id,amount_cny:(Number(x.amount_units||0)/10000*INTERNAL_CNY_PER_USDT).toFixed(2),currency:"CNY",status:x.status,error_code:x.error_code||null,created_at:Number(x.created_at),updated_at:Number(x.updated_at)}))});
+    return reply(request,env,{ok:true,count:(rows.results||[]).length,orders:(rows.results||[]).map(x=>({order_id:x.order_id,product_id:x.product_id,product_name:x.product_name||x.product_id,amount_cny:(Number(x.amount_units||0)/10000*Number(x.exchange_rate_cny||INTERNAL_CNY_PER_USDT)).toFixed(2),currency:"CNY",status:x.status,error_code:x.error_code||null,created_at:Number(x.created_at),updated_at:Number(x.updated_at)}))});
   }
   let body;try{body=await request.json();}catch{return reply(request,env,{ok:false,error:"invalid_json"},400);}
   const productId=String(body.product_id||"").trim(),idem=request.headers.get("Idempotency-Key")||"";
@@ -1688,7 +1695,7 @@ export default {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(request, env) });
     try {
-      const fxPaths = new Set(["/api/user/info","/api/user/referrals","/api/products","/api/product-detail","/api/user/orders","/api/user/withdrawals","/api/user/api-billing","/api/v1/account","/api/v1/products","/api/v1/orders"]);
+      const fxPaths = new Set(["/api/user/info","/api/user/referrals","/api/products","/api/product-detail","/api/user/orders","/api/user/withdrawals","/api/user/api-billing","/api/user/api-keys","/api/v1/account","/api/v1/products","/api/v1/orders"]);
       if (fxPaths.has(url.pathname) || url.pathname === "/api/buy" || /^\/api\/buy\//.test(url.pathname)) {
         try { await refreshUsdtCnyRate(); }
         catch { return reply(request, env, { ok:false, error:"exchange_rate_unavailable", message:"实时汇率暂不可用，请稍后重试。" }, 503); }
