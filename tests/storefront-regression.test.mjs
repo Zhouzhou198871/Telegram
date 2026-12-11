@@ -410,8 +410,8 @@ test("balance-purchase pending states are not mislabeled as unpaid third-party o
 
 
 test("modified storefront and order scripts receive new cache-busting versions", () => {
-  assert.match(read("shop.html"), /script\\.js\\?v=supplier-detail-qingtianpay-20261211-v22/);
-  assert.match(read("api/index.js"), /script\\.js\\?v=supplier-detail-qingtianpay-20261211-v22/);
-  assert.match(read("orders.html"), /orders\\.js\\?v=orders-public-ready-20261211-v3/);
-  assert.match(read("order-detail.html"), /order-detail\\.js\\?v=payment-order-detail-20261211-v3/);
+  assert.ok(read("shop.html").includes("script.js?v=supplier-detail-qingtianpay-20261211-v22"));
+  assert.ok(read("api/index.js").includes("script.js?v=supplier-detail-qingtianpay-20261211-v22"));
+  assert.ok(read("orders.html").includes("orders.js?v=orders-public-ready-20261211-v3"));
+  assert.ok(read("order-detail.html").includes("order-detail.js?v=payment-order-detail-20261211-v3"));
 });
