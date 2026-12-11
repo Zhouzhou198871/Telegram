@@ -901,7 +901,7 @@ async function changeUserPassword(request, env) {
   const code = String(body.code || "").trim();
   if (!validPassword(next)) return reply(request, env, { ok:false, error:"weak_password" }, 400);
   if (current === next) return reply(request, env, { ok:false, error:"password_unchanged" }, 400);
-  if (!/^\\d{6}$/.test(code)) return reply(request, env, { ok:false, error:"password_code_required" }, 400);
+  if (!/^\d{6}$/.test(code)) return reply(request, env, { ok:false, error:"password_code_required" }, 400);
   const user = await env.DB.prepare("SELECT id,email,password_hash FROM users WHERE id=?").bind(claims.sub).first();
   if (!user || !user.password_hash || !await verifyPassword(current,user.password_hash)) {
     return reply(request, env, { ok:false, error:"invalid_current_password" }, 401);
