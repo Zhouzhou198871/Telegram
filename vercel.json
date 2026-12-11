@@ -24,11 +24,5 @@
       "destination": "/recharge.html/",
       "permanent": false
     }
-  ],
-  "crons": [
-    {
-      "path": "/api/cron/catalog-sync",
-      "schedule": "0 3 * * *"
-    }
   ]
 }
