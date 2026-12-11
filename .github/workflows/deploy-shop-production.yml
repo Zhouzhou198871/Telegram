@@ -38,3 +38,5 @@ jobs:
 # Re-trigger Vercel's connected Git production build after the previous push was missed.
 
 # Production source remains the GitHub main branch; Vercel Git integration performs the deployment.
+
+# Retrigger production build for the current main branch checkout.
