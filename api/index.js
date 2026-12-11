@@ -500,9 +500,9 @@ async function renderStorefront(res) {
     const freshness=await db.unsafe("SELECT MAX(updated_at) AS latest FROM shop_catalog WHERE is_local_inventory=false");
     const latest=Number(freshness[0]?.latest||0);
     const fresh=latest>0 && Math.floor(Date.now()/1000)-latest<=180;
-    const rows=await db.unsafe("SELECT product_id,name,category_name,price_cny,price_usdt,stock,is_on_sale,is_local_inventory,purchasable,source,updated_at FROM shop_catalog WHERE is_on_sale=true AND stock>0");
+    const rows=await db.unsafe("SELECT product_id,name,category_name,price_cny,price_usdt,stock,is_on_sale,is_local_inventory,purchasable,source,updated_at FROM shop_catalog WHERE is_on_sale=true");
     rows.sort((a,b)=>storefrontPopularityScore(b.name,b.source?.Icon,b.source)-storefrontPopularityScore(a.name,a.source?.Icon,a.source) || Number(b.updated_at||0)-Number(a.updated_at||0) || String(a.name||"").localeCompare(String(b.name||"")));
-    const products=rows.slice(0,48).map(row=>{
+    const products=rows.map(row=>{
       const source=row.source&&typeof row.source==="object"?row.source:{};
       return {product_id:String(row.product_id),name:String(row.name||""),category:String(row.category_name||"其他商品"),
         price_cny:Number(row.price_cny)*2,price_verified:fresh,stock:Number(row.stock||0),
