@@ -563,7 +563,10 @@ async function loadProducts() {
   if (catalogLoadInFlight) return;
   catalogLoadInFlight = true;
   const grid = $("productGrid");
-  grid.replaceChildren();
+  // Keep server-rendered or cached products on screen while the live catalog refreshes.
+  if (!allProducts.length && grid && !grid.children.length) {
+    grid.appendChild(safeText("div", "loading-card", "正在快速同步商品信息…"));
+  }
   try {
     const result = await api("/api/products");
     if (result.ok !== true || !Array.isArray(result.items)) throw new Error("catalog_unavailable");
