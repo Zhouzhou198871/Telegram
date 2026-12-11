@@ -1202,15 +1202,30 @@ async function alipayNotify(request,env) {
     const amount=String(p.total_amount||"");
     if(!orderNo||!tradeNo||!/^\d{1,12}\.\d{2}$/.test(amount)) return new Response("fail",{status:400});
     const now=Math.floor(Date.now()/1000);
-    const paid=await env.DB.prepare("WITH paid AS (UPDATE recharge_orders SET status='paid',paid_at=?,updated_at=? WHERE order_id=? AND status='pending' AND payment_method='ALIPAY' AND amount_cny=? RETURNING user_id,credit_units) UPDATE users SET balance_units=users.balance_units+paid.credit_units,balance=ROUND((users.balance_units+paid.credit_units)/10000.0,4),updated_at=? FROM paid WHERE users.id=paid.user_id RETURNING users.id")
-      .bind(now,now,orderNo,amount,now).first();
-    if(!paid) {
-      const existing=await env.DB.prepare("SELECT status,amount_cny FROM recharge_orders WHERE order_id=? AND payment_method='ALIPAY'").bind(orderNo).first();
-      if(existing) {
-        if(String(existing.status)!=="paid"||Number(existing.amount_cny).toFixed(2)!==amount) return new Response("fail",{status:400});
-      } else {
-        await ensureProductPaymentSchema(env);
-        const productOrder=await env.DB.prepare("SELECT * FROM product_payment_orders WHERE order_id=?").bind(orderNo).first();
+    const rechargeOrder=await env.DB.prepare("SELECT status,amount_cny,created_at FROM recharge_orders WHERE order_id=? AND payment_method='ALIPAY'").bind(orderNo).first();
+    if(rechargeOrder) {
+      if(Number(rechargeOrder.amount_cny).toFixed(2)!==amount||!p.gmt_payment) return new Response("fail",{status:400});
+      const paidAt=alipayPaidAtUnix(p.gmt_payment,now);
+      const deadline=Number(rechargeOrder.created_at||0)+120;
+      if(rechargeOrder.status==="paid") return new Response("success");
+      if(rechargeOrder.status!=="pending") {
+        if(paidAt>deadline) await env.DB.prepare("UPDATE recharge_orders SET error_code='payment_received_after_expiry',paid_at=?,updated_at=? WHERE order_id=? AND status='expired'").bind(paidAt,now,orderNo).run();
+        return new Response("success");
+      }
+      if(paidAt>deadline) {
+        await env.DB.prepare("UPDATE recharge_orders SET status='expired',error_code='payment_received_after_expiry',paid_at=?,updated_at=? WHERE order_id=? AND status='pending'").bind(paidAt,now,orderNo).run();
+        return new Response("success");
+      }
+      const paid=await env.DB.prepare("WITH paid AS (UPDATE recharge_orders SET status='paid',paid_at=?,updated_at=? WHERE order_id=? AND status='pending' AND payment_method='ALIPAY' AND amount_cny=? AND created_at+120>=? RETURNING user_id,credit_units) UPDATE users SET balance_units=users.balance_units+paid.credit_units,balance=ROUND((users.balance_units+paid.credit_units)/10000.0,4),updated_at=? FROM paid WHERE users.id=paid.user_id RETURNING users.id")
+        .bind(paidAt,now,orderNo,amount,paidAt,now).first();
+      if(!paid) {
+        const current=await env.DB.prepare("SELECT status FROM recharge_orders WHERE order_id=?").bind(orderNo).first();
+        if(current?.status==="expired"||current?.status==="paid") return new Response("success");
+        return new Response("fail",{status:409});
+      }
+    } else {
+      await ensureProductPaymentSchema(env);
+      const productOrder=await env.DB.prepare("SELECT * FROM product_payment_orders WHERE order_id=?").bind(orderNo).first();
         if(!productOrder||Number(productOrder.amount_cny).toFixed(2)!==amount||!["ALIPAY","ALIPAY_WAP"].includes(String(productOrder.payment_method||"ALIPAY"))) return new Response("fail",{status:400});
         const paidAt=alipayPaidAtUnix(p.gmt_payment||p.notify_time,now),deadline=Number(productOrder.payment_expires_at||Number(productOrder.created_at||0)+120);
         if(["expired","failed"].includes(String(productOrder.status))) {
@@ -1223,8 +1238,7 @@ async function alipayNotify(request,env) {
         }
         if(productOrder.status==="pending") await env.DB.prepare("UPDATE product_payment_orders SET status='paid',trade_no=?,paid_at=?,updated_at=? WHERE order_id=? AND status='pending'")
           .bind(tradeNo,paidAt,now,orderNo).run();
-        await deliverPaidProductOrder(env,orderNo);
-      }
+      await deliverPaidProductOrder(env,orderNo);
     }
     return new Response("success");
   } catch(error) {
