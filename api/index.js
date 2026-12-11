@@ -555,14 +555,14 @@ async function renderStorefront(res) {
         : '<div class="product-cover-art"><span class="product-cover-kicker">'+escapeHtml(item.category)+'</span><strong>'+escapeHtml(title)+'</strong><small>QINGTIAN · DIGITAL STORE</small></div>';
       const icon=item.icon_url?'<img class="product-icon-image" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" src="'+escapeHtml(item.icon_url)+'">':'<span class="product-icon-fallback" aria-hidden="true">'+escapeHtml(title.slice(0,1)||"软")+'</span>';
       const retailCny=Number.isFinite(item.price_cny)&&item.price_cny>0?"¥"+item.price_cny.toFixed(2):"价格暂不可用";
-      const priceStatus=item.price_verified?"":'<div class="product-price-status">售价待实时核验</div>';
+      const priceStatus="";
       const cover=item.image_url?'<div class="product-cover">'+image+'</div>':'';
       return '<article class="product-card shop-product-card" data-server-rendered="true" data-product-id="'+escapeHtml(item.product_id)+'" data-price-cny="'+escapeHtml(item.price_cny)+'" data-price-verified="'+String(item.price_verified)+'" data-stock="'+String(item.stock)+'" data-purchasable="'+String(item.purchasable)+'" data-icon="'+escapeHtml(item.icon)+'">'+cover+'<div class="product-card-head"><div class="product-icon-wrap">'+icon+'</div><div class="product-title-wrap"><div class="product-category">'+escapeHtml(item.category)+'</div><h3 class="product-name">'+escapeHtml(title)+'</h3></div></div>'+(desc?'<p class="product-description">'+escapeHtml(desc)+'</p>':'')+'<div class="product-meta"><div class="product-price">'+retailCny+'</div>'+priceStatus+'</div><button type="button" class="primary-button buy-button">查看商品详情</button></article>';
     }).join("");
     const productGrid='<div class="product-grid" id="productGrid" aria-live="polite"></div>';
     html=html.replace(productGrid,'<div class="product-grid" id="productGrid" aria-live="polite">'+(cards||'<div class="empty-card">暂无上架商品</div>')+'</div>');
     const scriptTag=/<script src="\.\/script\.js\?v=[^"]+" defer><\/script>/;
-    html=html.replace(scriptTag,'<script src="./script.js?v=supplier-detail-20261211-v14" defer></script>');
+    html=html.replace(scriptTag,'<script src="./script.js?v=supplier-detail-20261211-v15" defer></script>');
     res.statusCode=200;res.setHeader("Content-Type","text/html; charset=utf-8");
     res.setHeader("Cache-Control","public, s-maxage=300, stale-while-revalidate=600, stale-if-error=86400");
     res.setHeader("X-Storefront-Render","database-snapshot");res.end(html);
