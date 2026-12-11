@@ -98,8 +98,8 @@ test("storefront uses a live USDT/CNY quote and snapshots the rate for balance o
 test("upstream retail markup is fixed at exactly 2x and cannot be configured by admins or runtime settings", () => {
   assert.match(worker, /const RETAIL_PRICE_MULTIPLIER = 2;/);
   assert.match(apiIndex, /const RETAIL_PRICE_MULTIPLIER = 2;/);
-  assert.match(worker, /Number\\(product\\.price_usdt\\) \\* RETAIL_PRICE_MULTIPLIER/);
-  assert.match(worker, /supplierCny\\*RETAIL_PRICE_MULTIPLIER/);
-  assert.match(apiIndex, /Number\\(row\\.price_cny\\)\\*RETAIL_PRICE_MULTIPLIER/);
+  assert.ok(worker.includes("Number(product.price_usdt) * RETAIL_PRICE_MULTIPLIER"));
+  assert.ok(worker.includes("supplierCny*RETAIL_PRICE_MULTIPLIER"));
+  assert.ok(apiIndex.includes("Number(row.price_cny)*RETAIL_PRICE_MULTIPLIER"));
   assert.doesNotMatch(worker + apiIndex, /RETAIL_PRICE_MULTIPLIER\\s*=\\s*(?:process\\.env|env\\.|body\\.|data\\.)/);
 });
