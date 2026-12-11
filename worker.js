@@ -462,8 +462,8 @@ async function products(request, env) {
       // Storefront exposes retail prices in CNY only; supplier USD-equivalent values stay server-side.
       stock: Number(row.stock || 0),
       quantity: Number(row.stock || 0),
-      price_usdt: (Number(row.price_usdt || 0) * 2).toFixed(4),
-      currency: "USDT",
+      price_cny: (Number(row.price_cny || (Number(row.price_usdt || 0) * 8)) * 2).toFixed(2),
+      currency: "CNY",
       is_local_inventory: Boolean(row.is_local_inventory),
       price_verified: Boolean(row.is_local_inventory) || !catalogStale,
       purchasable: Boolean(row.purchasable) && (Boolean(row.is_local_inventory) || !catalogStale)
