@@ -56,6 +56,15 @@ async function sha256(text) {
   return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
 }
 
+function constantTimeStringEqual(left, right) {
+  const a = new TextEncoder().encode(String(left || ""));
+  const b = new TextEncoder().encode(String(right || ""));
+  if (a.length !== b.length) return false;
+  let difference = 0;
+  for (let i = 0; i < a.length; i += 1) difference |= a[i] ^ b[i];
+  return difference === 0;
+}
+
 
 async function hashPassword(password) {
  const salt=crypto.getRandomValues(new Uint8Array(16));
@@ -106,7 +115,7 @@ async function signToken(payload, secret) {
 async function verifyToken(request, env) {
  const h=request.headers.get("Authorization")||"";if(!h.startsWith("Bearer "))throw new Error("auth_required");
  const t=h.slice(7).trim(),p=t.split(".");if(p.length!==3)throw new Error("invalid_token");
- const input=p[0]+"."+p[1],sig=b64url(await hmac(env.JWT_SECRET||"",input));if(!env.JWT_SECRET||sig!==p[2])throw new Error("invalid_token");
+ const input=p[0]+"."+p[1],sig=b64url(await hmac(env.JWT_SECRET||"",input));if(!env.JWT_SECRET||!constantTimeStringEqual(sig,p[2]))throw new Error("invalid_token");
  let payload;try{payload=JSON.parse(new TextDecoder().decode(unb64url(p[1])))}catch{throw new Error("invalid_token")}
  if(!payload.sub||!Number.isInteger(payload.exp)||payload.exp<=Math.floor(Date.now()/1000))throw new Error("token_expired");
  const session=await env.DB.prepare("SELECT token_version FROM users WHERE id=?").bind(payload.sub).first();
@@ -127,6 +136,36 @@ function money(units) {
 function validEmail(email) {
   return typeof email === "string" && email.length <= 254 &&
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+let authRateLimitSchemaReady = false;
+async function ensureAuthRateLimitSchema(env) {
+  if (authRateLimitSchemaReady) return;
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS auth_rate_limits (bucket_key TEXT PRIMARY KEY,window_started_at BIGINT NOT NULL,request_count INTEGER NOT NULL DEFAULT 0,updated_at BIGINT NOT NULL)").run();
+  const now = Math.floor(Date.now() / 1000);
+  await env.DB.prepare("DELETE FROM auth_rate_limits WHERE updated_at < ?").bind(now - 86400).run().catch(() => {});
+  authRateLimitSchemaReady = true;
+}
+
+async function consumeAuthRateLimit(env, key, limit, windowSeconds) {
+  await ensureAuthRateLimitSchema(env);
+  const pepper = String(env.CODE_PEPPER || env.JWT_SECRET || "");
+  if (!pepper) throw new Error("auth_not_configured");
+  const bucketKey = b64url(await sha256(pepper + "|auth-rate|" + key));
+  const now = Math.floor(Date.now() / 1000);
+  const row = await env.DB.prepare(
+    "INSERT INTO auth_rate_limits(bucket_key,window_started_at,request_count,updated_at) VALUES(?,?,1,?) ON CONFLICT(bucket_key) DO UPDATE SET window_started_at=CASE WHEN ?-window_started_at>=? THEN ? ELSE window_started_at END,request_count=CASE WHEN ?-window_started_at>=? THEN 1 ELSE request_count+1 END,updated_at=excluded.updated_at RETURNING request_count,window_started_at"
+  ).bind(bucketKey,now,now,now,windowSeconds,now,now,windowSeconds).first();
+  const count = Number(row?.request_count || 0);
+  const started = Number(row?.window_started_at || now);
+  return {
+    allowed: count <= limit,
+    retry_after: Math.max(1, windowSeconds - (now - started))
+  };
+}
+
+function requestClientIp(request) {
+  return String(request.headers.get("CF-Connecting-IP") || "unknown").trim().slice(0, 80);
 }
 
 async function originRequest(env, method, path, payload) {
@@ -218,6 +257,11 @@ async function sendCode(request, env) {
   try { body = await request.json(); } catch { return reply(request, env, { ok: false, error: "invalid_json" }, 400); }
   const email = String(body.email || "").trim().toLowerCase();
   if (!validEmail(email)) return reply(request, env, { ok: false, error: "invalid_email" }, 400);
+  const ipLimit = await consumeAuthRateLimit(env, "send-ip:" + requestClientIp(request), 25, 3600);
+  const emailLimit = await consumeAuthRateLimit(env, "send-email:" + email, 1, 60);
+  if (!ipLimit.allowed || !emailLimit.allowed) {
+    return reply(request, env, { ok: false, error: "too_many_requests", retry_after: Math.max(ipLimit.allowed ? 0 : ipLimit.retry_after, emailLimit.allowed ? 0 : emailLimit.retry_after) }, 429);
+  }
   const now = Math.floor(Date.now() / 1000);
   const existing = await env.DB.prepare("SELECT id,code_sent_at FROM users WHERE email=?").bind(email).first();
   const referralCode = String(body.referral_code || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 16);
@@ -259,15 +303,23 @@ async function login(request, env) {
  let body;try{body=await request.json()}catch{return reply(request,env,{ok:false,error:"invalid_json"},400)}
  const email=String(body.email||"").trim().toLowerCase(),code=String(body.code||"").trim(),password=typeof body.password==="string"?body.password:"";
  if(!validEmail(email))return reply(request,env,{ok:false,error:"invalid_credentials"},400);
+ const ipLimit=await consumeAuthRateLimit(env,"login-ip:"+requestClientIp(request),60,900);
+ const emailLimit=await consumeAuthRateLimit(env,"login-email:"+email,12,900);
+ if(!ipLimit.allowed||!emailLimit.allowed)return reply(request,env,{ok:false,error:"too_many_attempts",retry_after:Math.max(ipLimit.allowed?0:ipLimit.retry_after,emailLimit.allowed?0:emailLimit.retry_after)},429);
  const user=await env.DB.prepare("SELECT * FROM users WHERE email=?").bind(email).first();
  if(code){
   if(!/^\d{6}$/.test(code)||!user||!user.verify_code||Number(user.code_expires||0)<Math.floor(Date.now()/1000))return reply(request,env,{ok:false,error:"code_expired"},401);
   if(Number(user.code_attempts||0)>=5)return reply(request,env,{ok:false,error:"too_many_attempts"},429);
   const digest=b64url(await sha256((env.CODE_PEPPER||"")+"|"+email+"|"+code));
-  if(digest!==user.verify_code){await env.DB.prepare("UPDATE users SET code_attempts=code_attempts+1 WHERE id=?").bind(user.id).run();return reply(request,env,{ok:false,error:"invalid_code"},401)}
   const now=Math.floor(Date.now()/1000);let ph=user.password_hash||null;
   if(!ph&&password){if(!validPassword(password))return reply(request,env,{ok:false,error:"weak_password"},400);ph=await hashPassword(password)}
-  await env.DB.prepare("UPDATE users SET verify_code=NULL,code_expires=NULL,code_attempts=0,password_hash=COALESCE(password_hash,?),updated_at=? WHERE id=?").bind(ph,now,user.id).run();
+  if(!constantTimeStringEqual(digest,user.verify_code)){
+    const attempted=await env.DB.prepare("UPDATE users SET code_attempts=code_attempts+1 WHERE id=? AND verify_code=? AND code_expires>=? AND code_attempts<5 RETURNING code_attempts").bind(user.id,user.verify_code,now).first();
+    if(!attempted)return reply(request,env,{ok:false,error:"too_many_attempts"},429);
+    return reply(request,env,{ok:false,error:"invalid_code"},401);
+  }
+  const consumed=await env.DB.prepare("UPDATE users SET verify_code=NULL,code_expires=NULL,code_attempts=0,password_hash=COALESCE(password_hash,?),updated_at=? WHERE id=? AND verify_code=? AND code_expires>=? AND code_attempts<5 RETURNING id").bind(ph,now,user.id,user.verify_code,now).first();
+  if(!consumed)return reply(request,env,{ok:false,error:"too_many_attempts"},429);
   await recordUserLogin(env,user.id,request,now);
   const token=await signToken({sub:user.id,email,iat:now,exp:now+2592000,ver:Number(user.token_version||0)},env.JWT_SECRET||"");
   return reply(request,env,{ok:true,token,user:{id:user.id,email,balance:user.balance||"0.0000",balance_units:user.balance_units||0}});
@@ -304,14 +356,20 @@ async function resetPassword(request,env){
  const email=String(body.email||"").trim().toLowerCase(),code=String(body.code||"").trim(),password=typeof body.password==="string"?body.password:"";
  if(!validEmail(email)||!/^\d{6}$/.test(code))return reply(request,env,{ok:false,error:"invalid_reset_request"},400);
  if(!validPassword(password))return reply(request,env,{ok:false,error:"weak_password"},400);
- const reset=await env.DB.prepare("SELECT * FROM password_resets WHERE email=?").bind(email).first(),now=Math.floor(Date.now()/1000);
- if(!reset||Number(reset.expires_at)<now){await env.DB.prepare("DELETE FROM password_resets WHERE email=?").bind(email).run();return reply(request,env,{ok:false,error:"reset_code_expired"},401)}
- if(Number(reset.attempts||0)>=5)return reply(request,env,{ok:false,error:"too_many_attempts"},429);
+ const now=Math.floor(Date.now()/1000);
+ const reset=await env.DB.prepare("UPDATE password_resets SET attempts=attempts+1 WHERE email=? AND expires_at>=? AND attempts<5 RETURNING code_hash,expires_at").bind(email,now).first();
+ if(!reset){
+  const current=await env.DB.prepare("SELECT expires_at,attempts FROM password_resets WHERE email=?").bind(email).first();
+  if(!current||Number(current.expires_at)<now){await env.DB.prepare("DELETE FROM password_resets WHERE email=?").bind(email).run();return reply(request,env,{ok:false,error:"reset_code_expired"},401)}
+  return reply(request,env,{ok:false,error:"too_many_attempts"},429);
+ }
  const digest=b64url(await sha256((env.CODE_PEPPER||"")+"|password-reset|"+email+"|"+code));
- if(digest!==reset.code_hash){await env.DB.prepare("UPDATE password_resets SET attempts=attempts+1 WHERE email=?").bind(email).run();return reply(request,env,{ok:false,error:"invalid_reset_code"},401)}
+ if(!constantTimeStringEqual(digest,reset.code_hash))return reply(request,env,{ok:false,error:"invalid_reset_code"},401);
+ const consumed=await env.DB.prepare("DELETE FROM password_resets WHERE email=? AND code_hash=? AND expires_at>=? RETURNING email").bind(email,reset.code_hash,now).first();
+ if(!consumed)return reply(request,env,{ok:false,error:"reset_code_expired"},409);
  const ph=await hashPassword(password),changed=await env.DB.prepare("UPDATE users SET password_hash=?,token_version=COALESCE(token_version,0)+1,verify_code=NULL,code_expires=NULL,code_attempts=0,updated_at=? WHERE email=?").bind(ph,now,email).run();
  if(Number(changed.meta?.changes||0)!==1)return reply(request,env,{ok:false,error:"reset_unavailable"},404);
- await env.DB.prepare("DELETE FROM password_resets WHERE email=?").bind(email).run();return reply(request,env,{ok:true,message:"密码已重置，请使用新密码登录。"});
+ return reply(request,env,{ok:true,message:"密码已重置，请使用新密码登录。"});
 }
 
 function cookieValue(request, name) {
@@ -903,19 +961,22 @@ async function changeUserPassword(request, env) {
     return reply(request, env, { ok:false, error:"invalid_current_password" }, 401);
   }
   await ensurePasswordChangeSchema(env);
-  const record = await env.DB.prepare("SELECT * FROM password_change_codes WHERE user_id=?").bind(user.id).first();
   const now = Math.floor(Date.now()/1000);
-  if (!record || Number(record.expires_at || 0) < now) {
-    await env.DB.prepare("DELETE FROM password_change_codes WHERE user_id=?").bind(user.id).run();
-    return reply(request, env, { ok:false, error:"password_code_expired" }, 401);
+  const record = await env.DB.prepare("UPDATE password_change_codes SET attempts=attempts+1 WHERE user_id=? AND expires_at>=? AND attempts<5 RETURNING code_hash,email")
+    .bind(user.id,now).first();
+  if (!record) {
+    const current = await env.DB.prepare("SELECT expires_at,attempts FROM password_change_codes WHERE user_id=?").bind(user.id).first();
+    if (!current || Number(current.expires_at || 0) < now) {
+      await env.DB.prepare("DELETE FROM password_change_codes WHERE user_id=?").bind(user.id).run();
+      return reply(request, env, { ok:false, error:"password_code_expired" }, 401);
+    }
+    return reply(request, env, { ok:false, error:"too_many_attempts" }, 429);
   }
-  if (Number(record.attempts || 0) >= 5) return reply(request, env, { ok:false, error:"too_many_attempts" }, 429);
-  const digest = b64url(await sha256((env.CODE_PEPPER || "") + "|password-change|" + user.id + "|" + String(user.email || "").toLowerCase() + "|" + code));
-  if (digest !== record.code_hash) {
-    await env.DB.prepare("UPDATE password_change_codes SET attempts=attempts+1 WHERE user_id=?").bind(user.id).run();
+  const digest = b64url(await sha256((env.CODE_PEPPER || "") + "|password-change|" + user.id + "|" + String(record.email || user.email || "").toLowerCase() + "|" + code));
+  if (!constantTimeStringEqual(digest, record.code_hash)) {
     return reply(request, env, { ok:false, error:"invalid_password_code" }, 401);
   }
-  const consumed = await env.DB.prepare("DELETE FROM password_change_codes WHERE user_id=? AND code_hash=? AND expires_at>=? AND attempts<5 RETURNING user_id")
+  const consumed = await env.DB.prepare("DELETE FROM password_change_codes WHERE user_id=? AND code_hash=? AND expires_at>=? AND attempts<=5 RETURNING user_id")
     .bind(user.id,digest,now).first();
   if (!consumed) return reply(request, env, { ok:false, error:"password_code_expired" }, 409);
   const hash = await hashPassword(next);
