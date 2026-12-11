@@ -394,3 +394,16 @@ test("SSR product prices use the same live USDT/CNY conversion as checkout", () 
   assert.ok(source.includes("Number(row.price_usdt)*cnyPerUsdt*RETAIL_PRICE_MULTIPLIER"));
   assert.ok(source.includes("purchasable:Boolean(row.purchasable)&&priceReady"));
 });
+
+
+test("idempotency keys cannot be reused for a different product or payment method", () => {
+  assert.ok(worker.includes('error:"idempotency_key_reused"'));
+});
+
+test("order detail continues polling while a payment order is being created", () => {
+  assert.match(read("order-detail.js"), /\["creating","pending","paid","pending_delivery","processing"\]/);
+});
+
+test("balance-purchase pending states are not mislabeled as unpaid third-party orders", () => {
+  assert.ok(read("orders.js").includes('v==="pending"&&method==="账户余额"?"处理中"'));
+});
