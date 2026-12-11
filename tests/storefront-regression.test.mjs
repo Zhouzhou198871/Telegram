@@ -405,7 +405,7 @@ test("order detail continues polling while a payment order is being created", ()
 });
 
 test("balance-purchase pending states are not mislabeled as unpaid third-party orders", () => {
-  assert.ok(read("orders.js").includes('v==="pending"&&method==="账户余额"?"处理中"'));
+  assert.ok(read("orders.js").includes('toLowerCase()==="pending"&&method==="账户余额"?"处理中"'));
 });
 
 
