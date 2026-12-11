@@ -1,0 +1,28 @@
+name: Storefront regression guard
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check JavaScript syntax
+        run: |
+          node --check script.js
+          node --check api/index.js
+          node --check worker.js
+      - name: Run storefront regression tests
+        run: node --test tests/storefront-regression.test.mjs
