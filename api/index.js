@@ -290,16 +290,18 @@ async function handleInternal(method, url, headers, rawBody, db) {
         const id=String(x.ID||x.LinkId).trim(),price=Number(x.Price||0),stock=Math.max(0,Number(x.InStock||0)),sale=x.IsOnSale===true;
         return {product_id:id,supplier_product_id:id,name:String(x.Name||"未命名商品"),category_id:String(x.CategoryId||""),category_name:categoryMap.get(String(x.CategoryId||""))||"其他商品",price_cny:Number.isFinite(price)?price:0,price_usdt:Math.round(price/8*10000)/10000,stock,is_on_sale:sale,is_local_inventory:false,purchasable:sale&&stock>0,source:x,updated_at:now};
       });
-      for(let i=0;i<items.length;i+=500){
-        const json=JSON.stringify(items.slice(i,i+500)).replace(/'/g,"''");
-        await db.unsafe(`INSERT INTO shop_catalog(product_id,supplier_product_id,name,category_id,category_name,price_cny,price_usdt,stock,is_on_sale,is_local_inventory,purchasable,source,updated_at)
-          SELECT x.product_id,x.supplier_product_id,x.name,x.category_id,x.category_name,x.price_cny,x.price_usdt,x.stock,x.is_on_sale,x.is_local_inventory,x.purchasable,x.source,x.updated_at
-          FROM jsonb_to_recordset('${json}'::jsonb) AS x(product_id text,supplier_product_id text,name text,category_id text,category_name text,price_cny numeric,price_usdt numeric,stock integer,is_on_sale boolean,is_local_inventory boolean,purchasable boolean,source jsonb,updated_at bigint)
-          ON CONFLICT(product_id) DO UPDATE SET supplier_product_id=EXCLUDED.supplier_product_id,name=EXCLUDED.name,category_id=EXCLUDED.category_id,category_name=EXCLUDED.category_name,price_cny=EXCLUDED.price_cny,price_usdt=EXCLUDED.price_usdt,stock=EXCLUDED.stock,is_on_sale=EXCLUDED.is_on_sale,is_local_inventory=EXCLUDED.is_local_inventory,purchasable=EXCLUDED.purchasable,source=EXCLUDED.source,updated_at=EXCLUDED.updated_at`);
-      }
-      await db.unsafe("UPDATE shop_catalog SET stock=0,is_on_sale=false,purchasable=false WHERE updated_at < $1",[now]);
       const sellableCount=items.filter(x=>x.is_on_sale&&x.stock>0).length;
-      await db.unsafe("INSERT INTO catalog_sync_runs(attempted_at,status,product_count,category_count,active_count,error) VALUES($1,'success',$2,$3,$4,NULL)",[new Date(now*1000).toISOString(),items.length,categoryRows.length,sellableCount]);
+      await db.begin(async tx => {
+        for(let i=0;i<items.length;i+=500){
+          const json=JSON.stringify(items.slice(i,i+500)).replace(/'/g,"''");
+          await tx.unsafe(`INSERT INTO shop_catalog(product_id,supplier_product_id,name,category_id,category_name,price_cny,price_usdt,stock,is_on_sale,is_local_inventory,purchasable,source,updated_at)
+            SELECT x.product_id,x.supplier_product_id,x.name,x.category_id,x.category_name,x.price_cny,x.price_usdt,x.stock,x.is_on_sale,x.is_local_inventory,x.purchasable,x.source,x.updated_at
+            FROM jsonb_to_recordset('${json}'::jsonb) AS x(product_id text,supplier_product_id text,name text,category_id text,category_name text,price_cny numeric,price_usdt numeric,stock integer,is_on_sale boolean,is_local_inventory boolean,purchasable boolean,source jsonb,updated_at bigint)
+            ON CONFLICT(product_id) DO UPDATE SET supplier_product_id=EXCLUDED.supplier_product_id,name=EXCLUDED.name,category_id=EXCLUDED.category_id,category_name=EXCLUDED.category_name,price_cny=EXCLUDED.price_cny,price_usdt=EXCLUDED.price_usdt,stock=EXCLUDED.stock,is_on_sale=EXCLUDED.is_on_sale,is_local_inventory=EXCLUDED.is_local_inventory,purchasable=EXCLUDED.purchasable,source=EXCLUDED.source,updated_at=EXCLUDED.updated_at`);
+        }
+        await tx.unsafe("UPDATE shop_catalog SET stock=0,is_on_sale=false,purchasable=false WHERE is_local_inventory=false AND updated_at < $1",[now]);
+        await tx.unsafe("INSERT INTO catalog_sync_runs(attempted_at,status,product_count,category_count,active_count,error) VALUES($1,'success',$2,$3,$4,NULL)",[new Date(now*1000).toISOString(),items.length,categoryRows.length,sellableCount]);
+      });
       return {status:200,body:{ok:true,count:items.length,sellable:sellableCount,updated_at:now}};
     } catch (error) {
       const message=String(error?.message||"catalog_sync_failed").slice(0,120);
@@ -499,7 +501,7 @@ async function renderStorefront(res) {
     const db=getSql();
     const rows=await db.unsafe("WITH catalog_state AS (SELECT MAX(updated_at) AS latest FROM shop_catalog WHERE is_local_inventory=false) SELECT product_id,name,category_name,price_cny,price_usdt,stock,is_on_sale,is_local_inventory,purchasable,updated_at,source->>'Icon' AS icon,source->>'IsHot' AS is_hot,source->>'IsRecommend' AS is_recommend,COALESCE(source->>'ImageUrl',source->>'ImageURL',source->>'Image',source->>'image_url','') AS image_url,COALESCE(source->>'Description',source->>'DescriptionZh',source->>'Desc',source->>'Summary',source->>'Content',source->>'description','') AS description,catalog_state.latest AS catalog_latest FROM shop_catalog CROSS JOIN catalog_state WHERE is_on_sale=true");
     const latest=Number(rows[0]?.catalog_latest||0);
-    const fresh=latest>0 && Math.floor(Date.now()/1000)-latest<=180;
+    const fresh=latest>0 && Math.floor(Date.now()/1000)-latest<=2400;
     rows.sort((a,b)=>storefrontPopularityScore(b.name,b.icon,{IsHot:b.is_hot,IsRecommend:b.is_recommend})-storefrontPopularityScore(a.name,a.icon,{IsHot:a.is_hot,IsRecommend:a.is_recommend}) || Number(b.updated_at||0)-Number(a.updated_at||0) || String(a.name||"").localeCompare(String(b.name||"")));
     const products=rows.map(row=>{
       return {product_id:String(row.product_id),name:String(row.name||""),category:String(row.category_name||"其他商品"),
