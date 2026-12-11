@@ -67,3 +67,19 @@ test("core account and order pages remain present", () => {
     assert.ok(existsSync(new URL("../" + path, import.meta.url)), path + " must not be removed by a storefront-only change");
   }
 });
+
+test("Alipay callback validates ordinary decimal amounts and PEM whitespace", () => {
+  assert.ok(worker.includes('.replace(/-----BEGIN [^-]+-----|-----END [^-]+-----|\\\\s/g,"");') === false);
+  assert.ok(worker.includes('.replace(/-----BEGIN [^-]+-----|-----END [^-]+-----|\\s/g,"");'));
+  assert.ok(worker.includes('if(!orderNo||!tradeNo||!/^\\d{1,12}\\.\\d{2}$/.test(amount))'));
+});
+
+test("product detail endpoint requires a user token and does not expose supplier IDs or stock counts", () => {
+  const start = worker.indexOf("async function productDetail(");
+  const end = worker.indexOf("\nasync function ", start + 1);
+  const source = worker.slice(start, end);
+  assert.match(source, /await verifyToken\(request, env\)/);
+  assert.doesNotMatch(source, /supplier_product_id:\s*String/);
+  assert.doesNotMatch(source, /stock:\s*Number/);
+  assert.match(script, /headers\.set\("Authorization", "Bearer " \+ token\(\)\)/);
+});
