@@ -774,6 +774,49 @@ async function createAlipayCheckout(env, orderNo, amount, subject, buyerRef) {
   if(!order.order_no||!order.checkout_url) throw new Error("alipay_checkout_response_invalid");
   return {order_no:String(order.order_no),checkout_url:String(order.checkout_url),qr_image_url:order.qr_image_url?String(order.qr_image_url):null};
 }
+async function ensureProductPaymentSchema(env) {
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS product_payment_orders (order_id TEXT PRIMARY KEY,user_id TEXT NOT NULL,product_id TEXT NOT NULL,supplier_product_id TEXT NOT NULL,amount_cny TEXT NOT NULL,expected_price_cny TEXT NOT NULL,expected_price_usdt TEXT NOT NULL,qingtianpay_order_no TEXT UNIQUE,checkout_url TEXT,qr_image_url TEXT,status TEXT NOT NULL,trade_no TEXT,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL,paid_at INTEGER,error_code TEXT)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_product_payment_user_created ON product_payment_orders(user_id,created_at DESC)").run();
+}
+async function deliverPaidProductOrder(env, orderId) {
+  const order = await env.DB.prepare("SELECT * FROM product_payment_orders WHERE order_id=?").bind(orderId).first();
+  if (!order || !["paid","pending_delivery","processing"].includes(String(order.status))) return order;
+  const user = await findUserById(env, order.user_id);
+  if (!user) {
+    await env.DB.prepare("UPDATE product_payment_orders SET status='delivery_failed',error_code='user_not_found',updated_at=? WHERE order_id=?").bind(Math.floor(Date.now()/1000),orderId).run();
+    return await env.DB.prepare("SELECT * FROM product_payment_orders WHERE order_id=?").bind(orderId).first();
+  }
+  const now = Math.floor(Date.now()/1000);
+  await env.DB.prepare("UPDATE product_payment_orders SET status='processing',updated_at=? WHERE order_id=? AND status IN ('paid','pending_delivery','processing')").bind(now,orderId).run();
+  try {
+    const data = await originRequest(env,"POST","/api/internal/buy",{
+      order_id:String(order.order_id),user_id:String(order.user_id),product_id:String(order.product_id),
+      supplier_product_id:String(order.supplier_product_id),email:String(user.email||""),
+      tg_user_id:user.tg_user_id||null,expected_price_usdt:String(order.expected_price_usdt),
+      expected_price_cny:String(order.expected_price_cny)
+    });
+    const next = data.status==="delivered" ? "delivered" : data.status==="failed" ? "delivery_failed" : "pending_delivery";
+    await env.DB.prepare("UPDATE product_payment_orders SET status=?,error_code=?,updated_at=? WHERE order_id=?")
+      .bind(next,data.error_code?String(data.error_code).slice(0,120):null,Math.floor(Date.now()/1000),orderId).run();
+  } catch (error) {
+    await env.DB.prepare("UPDATE product_payment_orders SET status='pending_delivery',error_code=?,updated_at=? WHERE order_id=?")
+      .bind(String(error?.message||"supplier_delivery_pending").slice(0,120),Math.floor(Date.now()/1000),orderId).run();
+  }
+  return await env.DB.prepare("SELECT * FROM product_payment_orders WHERE order_id=?").bind(orderId).first();
+}
+async function reconcileProductPayment(env, order) {
+  if (!order || order.status!=="pending" || !order.qingtianpay_order_no) return order;
+  try {
+    const remote=await qingtianPayApi(env,"/api/v1/orders/"+encodeURIComponent(String(order.qingtianpay_order_no)));
+    const payment=remote.order||remote.data?.order||remote.data||remote;
+    if(String(payment.status||"").toLowerCase()==="paid") {
+      await env.DB.prepare("UPDATE product_payment_orders SET status='paid',trade_no=COALESCE(?,trade_no),paid_at=?,updated_at=? WHERE order_id=? AND status='pending'")
+        .bind(payment.trade_no?String(payment.trade_no):null,Math.floor(Date.now()/1000),Math.floor(Date.now()/1000),order.order_id).run();
+      return await deliverPaidProductOrder(env,order.order_id);
+    }
+  } catch {}
+  return order;
+}
 async function alipayNotify(request,env) {
   const form=await request.formData(), p={};
   for(const [k,v] of form.entries()) p[k]=String(v);
@@ -790,7 +833,16 @@ async function alipayNotify(request,env) {
       .bind(now,now,orderNo,amount,now).first();
     if(!paid) {
       const existing=await env.DB.prepare("SELECT status,amount_cny FROM recharge_orders WHERE order_id=? AND payment_method='ALIPAY'").bind(orderNo).first();
-      if(!existing||String(existing.status)!=="paid"||Number(existing.amount_cny).toFixed(2)!==amount) return new Response("fail",{status:400});
+      if(existing) {
+        if(String(existing.status)!=="paid"||Number(existing.amount_cny).toFixed(2)!==amount) return new Response("fail",{status:400});
+      } else {
+        await ensureProductPaymentSchema(env);
+        const productOrder=await env.DB.prepare("SELECT * FROM product_payment_orders WHERE order_id=?").bind(orderNo).first();
+        if(!productOrder||Number(productOrder.amount_cny).toFixed(2)!==amount||!["pending","paid","processing","pending_delivery","delivered"].includes(String(productOrder.status))) return new Response("fail",{status:400});
+        if(productOrder.status==="pending") await env.DB.prepare("UPDATE product_payment_orders SET status='paid',trade_no=?,paid_at=?,updated_at=? WHERE order_id=? AND status='pending'")
+          .bind(tradeNo,now,now,orderNo).run();
+        await deliverPaidProductOrder(env,orderNo);
+      }
     }
     return new Response("success");
   } catch(error) {
