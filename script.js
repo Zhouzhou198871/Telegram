@@ -792,13 +792,14 @@ function renderProductSubpage() {
           const order=result.order;qrPanel.replaceChildren();
           const expiresAt=Number(order.payment_expires_at||0);
           const expiryNode=safeText("p","product-payment-notice","支付剩余时间：02:00");
-          qrPanel.appendChild(expiryNode);
+          const securityNotice=safeText("p","product-payment-notice","安全提示：请在倒计时结束前完成付款；超时订单自动作废，请勿向已过期订单转账。");
+          qrPanel.append(expiryNode,securityNotice);
           const updateExpiry=()=>{
             if(!expiresAt)return;
             const remain=Math.max(0,expiresAt-Math.floor(Date.now()/1000));
             const mm=String(Math.floor(remain/60)).padStart(2,"0"),ss=String(remain%60).padStart(2,"0");
-            expiryNode.textContent=remain>0?"支付剩余时间："+mm+":"+ss:"支付已超时，收款码已失效，请重新创建订单。";
-            if(remain===0)qrPanel.querySelectorAll("img,a").forEach(node=>node.remove());
+            expiryNode.textContent=remain>0?"支付剩余时间："+mm+":"+ss:"支付已超时，订单已作废，请重新创建订单。";
+            if(remain===0){qrPanel.querySelectorAll("img,a").forEach(node=>node.remove());securityNotice.textContent="安全提示：本订单已超过 120 秒有效期并作废。请勿继续转账；如已转账，请联系客服并提供订单号。";createButton.disabled=false;createButton.textContent="重新创建订单";}
           };
           updateExpiry();
           const expiryTimer=setInterval(()=>{updateExpiry();if(expiresAt&&Date.now()/1000>=expiresAt+2)clearInterval(expiryTimer);},1000);
