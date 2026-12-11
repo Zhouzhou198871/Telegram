@@ -50,3 +50,18 @@ body[data-page="orders"],body[data-page="profile"],body[data-page="invite"],body
 }
 
 /* Account pages production release sync: 2026-12-11 */
+
+
+/* Qingtian unified account subpage polish — shared with the storefront */
+:root{--account-bg:#f5f8fc;--account-card:#fff;--account-line:#e5ebf3;--account-text:#1d2b40;--account-muted:#77869b;--account-blue:#2869d8;--account-green:#19804d}
+:is(body[data-page="orders"],body[data-page="profile"],body[data-page="invite"],body[data-page="workbench"],body[data-page="recharge"],body[data-page="withdraw"]) {background:radial-gradient(ellipse at 10% 0%,#edf4ff 0,transparent 34%),#f7f9fc!important;color:var(--account-text)!important}
+:is(body[data-page="orders"],body[data-page="profile"],body[data-page="invite"],body[data-page="workbench"],body[data-page="recharge"],body[data-page="withdraw"]) .account-header,
+:is(body[data-page="orders"],body[data-page="profile"],body[data-page="invite"],body[data-page="workbench"],body[data-page="recharge"],body[data-page="withdraw"]) .sub-header,
+:is(body[data-page="orders"],body[data-page="profile"],body[data-page="invite"],body[data-page="workbench"],body[data-page="recharge"],body[data-page="withdraw"]) .orders-header,
+:is(body[data-page="orders"],body[data-page="profile"],body[data-page="invite"],body[data-page="workbench"],body[data-page="recharge"],body[data-page="withdraw"]) .detail-header{border-bottom:1px solid var(--account-line)!important;background:rgba(255,255,255,.76)!important;backdrop-filter:blur(12px)}
+:is(body[data-page="orders"],body[data-page="profile"],body[data-page="invite"],body[data-page="workbench"],body[data-page="recharge"],body[data-page="withdraw"]) :is(.panel,.profile-panel,.invite-hero,.invite-stat,.invite-link-card,.invite-rules,.invite-history,.wb-card,.wb-section,.order-card,.orders-state,.main>.panel){border-color:var(--account-line)!important;border-radius:17px!important;box-shadow:0 9px 28px rgba(31,57,92,.055)!important}
+:is(body[data-page="orders"],body[data-page="profile"],body[data-page="invite"],body[data-page="workbench"],body[data-page="recharge"],body[data-page="withdraw"]) :is(button,.primary-button,.action-button){border-radius:11px}
+:is(body[data-page="orders"],body[data-page="profile"],body[data-page="invite"],body[data-page="workbench"],body[data-page="recharge"],body[data-page="withdraw"]) :is(a,button,input,select,textarea):focus-visible{outline:3px solid rgba(40,105,216,.22);outline-offset:2px}
+@media(max-width:620px){
+ :is(body[data-page="orders"],body[data-page="profile"],body[data-page="invite"],body[data-page="workbench"],body[data-page="recharge"],body[data-page="withdraw"]) :is(.sub-header,.orders-header,.detail-header){padding-left:12px!important;padding-right:12px!important}
+}
