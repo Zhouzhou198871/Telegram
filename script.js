@@ -779,6 +779,7 @@ function renderProductSubpage() {
     backToDetail.href = "./shop.html?" + new URLSearchParams({ view: "product", product_id: productId }).toString();
     {
       const paymentMethod=view==="usdt"?"USDT_TRC20":view==="alipay_wap"?"ALIPAY_WAP":"ALIPAY";
+      const paymentIdempotencyKey=crypto.randomUUID();
       const isUsdt=paymentMethod==="USDT_TRC20",isWap=paymentMethod==="ALIPAY_WAP";
       const note=safeText("p","product-payment-notice",isUsdt?"请使用 TRC20 网络转账，并严格按订单显示的 USDT 数量付款。支付中心确认链上到账后自动采购并交付。":isWap?"创建订单后打开支付宝手机收银台完成付款。支付中心确认到账后自动采购并交付。":"创建订单后使用支付宝扫描专属二维码付款。支付中心确认到账后自动采购并交付。");
       const qrPanel=document.createElement("div");qrPanel.className="product-payment-qr-panel";
@@ -787,7 +788,7 @@ function renderProductSubpage() {
       createButton.onclick=async()=>{
         createButton.disabled=true;createButton.textContent="正在创建订单…";status.textContent="正在向晴天支付中心申请订单…";
         try {
-          const result=await api("/api/user/product-payments",{method:"POST",body:JSON.stringify({product_id:productId,payment_method:paymentMethod})});
+          const result=await api("/api/user/product-payments",{method:"POST",headers:{"Idempotency-Key":paymentIdempotencyKey},body:JSON.stringify({product_id:productId,payment_method:paymentMethod})});
           if(!result.ok||!result.order) throw new Error(result.error||"payment_create_failed");
           const order=result.order;qrPanel.replaceChildren();
           const expiresAt=Number(order.payment_expires_at||0);
@@ -837,8 +838,8 @@ function renderProductSubpage() {
           createButton.onclick=()=>pollProductPaymentOrder(order.order_id,status,createButton);
           await pollProductPaymentOrder(order.order_id,status,createButton);
         } catch(error) {
-          status.textContent=error.message==="payment_service_not_configured"?"晴天支付中心尚未配置商城独立密钥，请联系管理员。":error.message==="qingtianpay_amount_out_of_range"?"支付中心单笔金额范围为 ¥1–¥1000，请联系客服处理大额订单。":"支付订单创建失败，请稍后重试。";
-          createButton.disabled=false;createButton.textContent="重新创建支付订单";
+          status.textContent=error.message==="payment_service_not_configured"?"晴天支付中心尚未配置商城独立密钥，请联系管理员。":error.message==="qingtianpay_amount_out_of_range"?"支付中心单笔金额范围为 ¥1–¥1000，请联系客服处理大额订单。":error.message==="order_creation_in_progress"?"同一订单正在创建中，请稍后再次点击查询；不要重复付款。":error.message==="idempotent_order_unavailable"?"该订单创建结果需要核查，请联系客服并提供订单号，不要重复付款。":"支付订单创建结果未确认。请稍后再次点击查询原订单，不要连续创建新订单。";
+          createButton.disabled=false;createButton.textContent="查询原支付订单";
         }
       };
       card.append(methodTitle,paymentAmountNode,note,createButton,qrPanel,status,backToDetail);
