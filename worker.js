@@ -901,13 +901,21 @@ async function userProductPayments(request, env, orderId = "") {
   let order=await env.DB.prepare("SELECT * FROM product_payment_orders WHERE order_id=? AND user_id=?").bind(orderId,claims.sub).first();
   if(!order) return reply(request,env,{ok:false,error:"order_not_found"},404);
   if(order.status==="pending") order=await reconcileProductPayment(env,order);
-  if(["paid","pending_delivery","processing"].includes(String(order.status))) order=await deliverPaidProductOrder(env,orderId);
+  if(order.status==="paid") order=await deliverPaidProductOrder(env,orderId);
   let content=null;
-  if(order.status==="delivered") {
+  if(["pending_delivery","processing","delivered"].includes(String(order.status))) {
     try {
       const result=await originRequest(env,"GET","/api/internal/buy/"+encodeURIComponent(orderId)+"?user_id="+encodeURIComponent(String(claims.sub)));
-      if(result.status==="delivered"&&result.content) content=String(result.content);
+      if(result.status==="delivered"&&result.content) {
+        content=String(result.content);
+        await env.DB.prepare("UPDATE product_payment_orders SET status='delivered',error_code=NULL,updated_at=? WHERE order_id=?")
+          .bind(Math.floor(Date.now()/1000),orderId).run();
+      } else if(result.status==="failed") {
+        await env.DB.prepare("UPDATE product_payment_orders SET status='delivery_failed',error_code=?,updated_at=? WHERE order_id=?")
+          .bind(String(result.error_code||"supplier_delivery_failed").slice(0,120),Math.floor(Date.now()/1000),orderId).run();
+      }
     } catch {}
+    order=await env.DB.prepare("SELECT * FROM product_payment_orders WHERE order_id=? AND user_id=?").bind(orderId,claims.sub).first();
   }
   return reply(request,env,{ok:true,order:{order_id:String(order.order_id),product_id:String(order.product_id),amount_cny:Number(order.amount_cny).toFixed(2),payment_method:"ALIPAY",status:String(order.status),checkout_url:order.checkout_url||null,qr_image_url:order.qr_image_url||null,error_code:order.error_code||null,content}});
 }
