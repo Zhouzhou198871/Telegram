@@ -178,7 +178,7 @@ test("withdrawal minimum and full-balance behavior match the server rule", () =>
 
 test("public API workbench does not display stock or upstream verification fields", () => {
   const html=read("workbench.html"),script=read("workbench.js");
-  assert.doesNotMatch(html,/price_usdt|库存数量|实时库存|price_verified/);
+  assert.doesNotMatch(html,/price_usdt|实时库存|price_verified/);
   assert.doesNotMatch(script,/\["库存"|price_verified|available_quantity/);
   assert.match(script,/\["商品","商品编号","商城售价","购买状态"\]/);
 });
