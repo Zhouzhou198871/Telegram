@@ -51,7 +51,7 @@ test("supplier detail API uses the real upstream SKU endpoint and cache", () => 
   assert.match(worker, /payload\?\.Data/);
   assert.match(worker, /Description: String\(source\.Description \|\| ""\)/);
   assert.match(worker, /now - Number\(cachedDetail\.cached_at\) < 1800/);
-  assert.match(worker, /price_cny: \(Number\(row\.price_usdt\) > 0 \? Number\(row\.price_usdt\) \* INTERNAL_CNY_PER_USDT \* 2 : Number\(row\.price_cny \|\| 0\) \* 2\)\.toFixed\(2\)/);
+  assert.match(worker, /price_cny: \(Number\(row\.price_usdt\) > 0 \? Number\(row\.price_usdt\) \* INTERNAL_CNY_PER_USDT \* RETAIL_PRICE_MULTIPLIER : Number\(row\.price_cny \|\| 0\) \* RETAIL_PRICE_MULTIPLIER\)\.toFixed\(2\)/);
 });
 
 test("SSR cache key and static shop assets stay in sync", () => {
@@ -93,4 +93,13 @@ test("storefront uses a live USDT/CNY quote and snapshots the rate for balance o
   assert.match(worker, /Number\(row\.exchange_rate_cny \|\| INTERNAL_CNY_PER_USDT\)/);
   assert.doesNotMatch(worker, /const INTERNAL_CNY_PER_USDT = 4/);
   assert.doesNotMatch(script, /Number\(user\.balance \|\| 0\) \* 4/);
+});
+
+test("upstream retail markup is fixed at exactly 2x and cannot be configured by admins or runtime settings", () => {
+  assert.match(worker, /const RETAIL_PRICE_MULTIPLIER = 2;/);
+  assert.match(apiIndex, /const RETAIL_PRICE_MULTIPLIER = 2;/);
+  assert.match(worker, /Number\\(product\\.price_usdt\\) \\* RETAIL_PRICE_MULTIPLIER/);
+  assert.match(worker, /supplierCny\\*RETAIL_PRICE_MULTIPLIER/);
+  assert.match(apiIndex, /Number\\(row\\.price_cny\\)\\*RETAIL_PRICE_MULTIPLIER/);
+  assert.doesNotMatch(worker + apiIndex, /RETAIL_PRICE_MULTIPLIER\\s*=\\s*(?:process\\.env|env\\.|body\\.|data\\.)/);
 });
