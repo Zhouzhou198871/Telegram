@@ -185,7 +185,7 @@ test("public API workbench does not display stock or upstream verification field
 
 test("recharge history labels estimated credit instead of implying unpaid orders were credited", () => {
   assert.match(read("recharge.html"),/预计到账/);
-  assert.match(read("recharge.js"),/每满 ¥10 赠送 ¥0\.50/);
+  assert.match(read("recharge.js"),/按充值金额的 5% 赠送/);
   assert.match(read("recharge.js"),/支付失败/);
 });
 
