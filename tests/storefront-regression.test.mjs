@@ -224,5 +224,5 @@ test("profile recharge history distinguishes Alipay payment from USDT verificati
   const profile = read("profile.js");
   assert.match(profile, /order\.payment_method==="ALIPAY"\?"待付款":"待付款 \/ 待核验"/);
   assert.match(profile, /failed:"支付失败"/);
-  assert.match(profile, /?"USDT（TRC20）":"支付宝"/);
+  assert.ok(profile.includes('?"USDT（TRC20）":"支付宝"'));
 });
