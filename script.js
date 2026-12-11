@@ -85,9 +85,18 @@ const SHOP_I18N = {
 function currentShopLanguage(){return "zh";}
 function updateShopHeading(){
  const heading=$("catalogHeading")||document.querySelector(".section-heading h2");
+ const subheading=$("catalogSubheading");
  if(!heading)return;
  const dict=SHOP_I18N[currentShopLanguage()];
- heading.textContent=document.body.dataset.shopView==="products"?dict.allProducts:dict.catalogHeading;
+ const selected=String($("categoryFilter")?.value||"").trim();
+ if(selected){
+  const count=allProducts.filter(item=>String(item.category||"").trim()===selected).length;
+  heading.textContent=selected+" 专区";
+  if(subheading)subheading.textContent="共 "+count+" 件商品 · 请选择需要的商品查看详情";
+ }else{
+  heading.textContent=document.body.dataset.shopView==="products"?dict.allProducts:dict.catalogHeading;
+  if(subheading)subheading.textContent="精选商品分类 · 商品信息与售价以当前页面为准";
+ }
 }
 function setShopView(view, options={}){
  const next=view==="products"?"products":"home";
@@ -512,7 +521,7 @@ function renderCatalogCategoryStrip(categories, selectedCategory = "") {
     else if(item&&item.icon_url){const img=document.createElement("img");img.src=item.icon_url;img.alt="";img.loading="lazy";img.onerror=()=>img.replaceWith(safeText("span","category-chip-fallback",icons[String(value).toLowerCase()]||"✦"));button.appendChild(img);}
     else button.appendChild(safeText("span","category-chip-fallback",icons[String(value).toLowerCase()]||"✦"));
     button.appendChild(safeText("span","",label));
-    button.addEventListener("click",()=>{$("categoryFilter").value=value;visibleProductLimit=48;renderCatalogCategoryStrip(categories,value);drawFilteredProducts();$("productGrid")?.scrollIntoView({behavior:"smooth",block:"start"});});
+    button.addEventListener("click",()=>{$("categoryFilter").value=value;visibleProductLimit=48;renderCatalogCategoryStrip(categories,value);drawFilteredProducts();updateShopHeading();$("productGrid")?.scrollIntoView({behavior:"smooth",block:"start"});});
     strip.appendChild(button);
   };
   addChip("","全部商品",allProducts[0]);
@@ -534,6 +543,7 @@ function renderProducts(items, options = {}) {
   }
   if (categories.includes(current)) select.value = current;
   drawFilteredProducts();
+  updateShopHeading();
 }
 
 async function loadProducts() {
