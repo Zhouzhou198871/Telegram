@@ -668,7 +668,8 @@ async function pollProductPaymentOrder(orderId,statusNode,createButton) {
       }
       if(["failed","expired"].includes(order.status)) {
         statusNode.textContent=order.status==="expired"?"支付订单已过期，请重新创建订单。":"支付订单创建失败，请返回商品详情后重试。";
-        createButton.disabled=false;createButton.textContent="重新生成收款码";return;
+        createButton.disabled=false;createButton.textContent="重新生成收款码";
+        createButton.onclick=()=>window.location.reload();return;
       }
       statusNode.textContent=order.status==="pending_delivery"||order.status==="processing"?"已收到付款，正在自动采购并交付…":(isUsdt?"等待 USDT（TRC20）链上到账，到账后自动发货…":"等待支付宝确认付款，付款成功后自动发货…");
     } catch {}
@@ -789,6 +790,18 @@ function renderProductSubpage() {
           const result=await api("/api/user/product-payments",{method:"POST",body:JSON.stringify({product_id:productId,payment_method:paymentMethod})});
           if(!result.ok||!result.order) throw new Error(result.error||"payment_create_failed");
           const order=result.order;qrPanel.replaceChildren();
+          const expiresAt=Number(order.payment_expires_at||0);
+          const expiryNode=safeText("p","product-payment-notice","支付剩余时间：02:00");
+          qrPanel.appendChild(expiryNode);
+          const updateExpiry=()=>{
+            if(!expiresAt)return;
+            const remain=Math.max(0,expiresAt-Math.floor(Date.now()/1000));
+            const mm=String(Math.floor(remain/60)).padStart(2,"0"),ss=String(remain%60).padStart(2,"0");
+            expiryNode.textContent=remain>0?"支付剩余时间："+mm+":"+ss:"支付已超时，收款码已失效，请重新创建订单。";
+            if(remain===0)qrPanel.querySelectorAll("img,a").forEach(node=>node.remove());
+          };
+          updateExpiry();
+          const expiryTimer=setInterval(()=>{updateExpiry();if(expiresAt&&Date.now()/1000>=expiresAt+2)clearInterval(expiryTimer);},1000);
           const qrUrl=String(order.qr_image_url||"").trim();
           if(qrUrl) {
             const parsed=new URL(qrUrl,window.location.origin);
