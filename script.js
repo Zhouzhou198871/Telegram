@@ -812,7 +812,7 @@ function renderProductSubpage() {
       card.append(methodTitle,paymentAmountNode,note,createButton,qrPanel,status,backToDetail);
     } else {
       const note=safeText("p","product-payment-notice","USDT（TRC20）收款地址与链上到账监听尚未配置完成，当前暂不开放，不会显示或生成未验证的收款地址。");
-      card.append(methodTitle,amount,note,backToDetail);
+      card.append(methodTitle,paymentAmountNode,note,backToDetail);
     }
   }
   page.appendChild(card);
