@@ -17,7 +17,7 @@
  }
  function showBox(id,text,kind=""){const box=$(id);box.className=kind?"wb-status "+kind:"wb-empty";box.textContent=text;}
  async function load(){
-  if(loading)return;loading=true;eligible=false;$("wbRefresh").disabled=true;
+  if(loading)return;loading=true;eligible=false;$("wbRefresh").disabled=true;$("wbCreateKey").disabled=true;
   const [info,keys,usage,billing]=await Promise.allSettled([api("/api/user/info"),api("/api/user/api-keys"),api("/api/user/api-usage"),api("/api/user/api-billing")]);
   if(info.status==="fulfilled"){
    const user=info.value.user||{};$("wbBalance").textContent=money(user.balance_cny);
