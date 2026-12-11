@@ -208,3 +208,14 @@ test("six account pages share a compact responsive reading width and keyboard-vi
   assert.match(accountCss, /:focus-visible/);
   assert.match(accountCss, /-webkit-overflow-scrolling:touch/);
 });
+
+test("all six account pages refresh the shared stylesheet and handle auth failures consistently", () => {
+  for (const page of ["orders.html","profile.html","invite.html","workbench.html","recharge.html","withdraw.html"]) {
+    const html = read(page);
+    assert.match(html, /account-pages\.css\?v=account-pages-public-ready-20261211-v2/);
+  }
+  assert.match(read("workbench.js"), /r\.status===401\|\|/);
+  assert.match(read("recharge.js"), /response\.status === 401/);
+  assert.match(read("recharge.js"), /document\.visibilityState === "hidden"/);
+  assert.match(read("recharge.js"), /待付款 \/ 待核验/);
+});
