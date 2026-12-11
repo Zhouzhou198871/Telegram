@@ -230,7 +230,7 @@ function initAuth(){
  const validEmail=()=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim());
  // 输入时清除错误；验证码输入仅保留数字且最多 6 位
  email.addEventListener("input",()=>setFieldError(email,emailError,""));
- code.addEventListener("input",()=>{code.value=code.value.replace(/\\D/g,"").slice(0,6);setFieldError(code,codeError,"");});
+ code.addEventListener("input",()=>{code.value=code.value.replace(/\D/g,"").slice(0,6);setFieldError(code,codeError,"");});
  password.addEventListener("input",()=>{setFieldError(password,passwordError,"");setFieldError(confirmPassword,confirmPasswordError,confirmPassword.value&&confirmPassword.value!==password.value?authText("passwordMismatch"):"");});
  confirmPassword.addEventListener("input",()=>setFieldError(confirmPassword,confirmPasswordError,confirmPassword.value!==password.value?authText("passwordMismatch"):""));
  $("agreeTerms").addEventListener("change",()=>{legalError.textContent="";});
