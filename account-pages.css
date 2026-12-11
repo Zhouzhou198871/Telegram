@@ -48,3 +48,5 @@ body[data-page="orders"],body[data-page="profile"],body[data-page="invite"],body
  :is(body[data-page="orders"],body[data-page="profile"],body[data-page="invite"],body[data-page="workbench"],body[data-page="recharge"],body[data-page="withdraw"]) .wb-main,
  :is(body[data-page="orders"],body[data-page="profile"],body[data-page="invite"],body[data-page="workbench"],body[data-page="recharge"],body[data-page="withdraw"]) main.main{width:calc(100% - 24px)}
 }
+
+/* Account pages production release sync: 2026-12-11 */
