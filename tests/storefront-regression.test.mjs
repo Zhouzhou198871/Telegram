@@ -198,3 +198,13 @@ test("account pages centralize expired-session handling and keep API key feedbac
   assert.doesNotMatch(workbenchPage, /alert\(/);
   assert.match(workbenchPage, /actionMessage\(/);
 });
+
+test("six account pages share a compact responsive reading width and keyboard-visible focus", () => {
+  const accountCss = read("account-pages.css");
+  for (const page of ["orders","profile","invite","workbench","recharge","withdraw"]) {
+    assert.ok(accountCss.includes('body[data-page="'+page+'"]'), page+" must remain in the shared account system");
+  }
+  assert.match(accountCss, /width:min\(860px,calc\(100% - 32px\)\)/);
+  assert.match(accountCss, /:focus-visible/);
+  assert.match(accountCss, /-webkit-overflow-scrolling:touch/);
+});
