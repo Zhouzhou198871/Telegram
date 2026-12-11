@@ -145,19 +145,34 @@
       logs.forEach(log=>{const tr=document.createElement("tr");[dateText(log.created_at),log.endpoint,log.method,String(log.status_code)].forEach(value=>{const td=document.createElement("td");td.textContent=value;tr.append(td);});body.append(tr);});
     } catch { const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=4;td.className="recharge-empty";td.textContent="调用记录读取失败";tr.append(td);body.append(tr); }
   }
+  async function sendPasswordCode() {
+    const current=$("currentPassword").value;
+    if(!current){message("passwordMessage","请先填写当前密码。","error");$("currentPassword").focus();return;}
+    const button=$("sendPasswordCode");button.disabled=true;button.textContent="正在发送…";
+    try {
+      const result=await api("/api/user/change-password/send-code",{method:"POST",body:JSON.stringify({current_password:current})});
+      message("passwordMessage","验证码已发送至绑定邮箱 "+(result.masked_email||"")+"，5 分钟内有效。","success");
+      let remaining=60;button.textContent=remaining+" 秒后可重新发送";
+      const timer=setInterval(()=>{remaining-=1;if(remaining<=0){clearInterval(timer);button.disabled=false;button.textContent="重新发送邮箱验证码";}else button.textContent=remaining+" 秒后可重新发送";},1000);
+    } catch(error) {
+      const msg=error.message==="invalid_current_password"?"当前密码不正确，请核对后重试。":error.message==="too_many_requests"?"验证码发送过于频繁，请稍后再试。":error.message==="email_delivery_failed"?"验证码邮件发送失败，请稍后重试。":"验证码发送失败，请稍后重试。";
+      message("passwordMessage",msg,"error");button.disabled=false;button.textContent="发送验证码到绑定邮箱";
+    }
+  }
   async function revokePasswordFlow() {
-    const current=$("currentPassword").value,next=$("newPassword").value,confirm=$("confirmPassword").value;
+    const current=$("currentPassword").value,next=$("newPassword").value,confirm=$("confirmPassword").value,code=$("passwordCode").value.trim();
     if(!current){message("passwordMessage","请填写当前密码。","error");return;}
     if(!/^(?=.*[A-Za-z])(?=.*\d).{8,20}$/.test(next)){message("passwordMessage","新密码需为 8–20 位，并同时包含字母和数字。","error");return;}
     if(next!==confirm){message("passwordMessage","两次输入的新密码不一致。","error");return;}
+    if(!/^\d{6}$/.test(code)){message("passwordMessage","请输入绑定邮箱收到的 6 位验证码。","error");$("passwordCode").focus();return;}
     const button=$("changePassword");button.disabled=true;
     try {
-      await api("/api/user/change-password",{method:"POST",body:JSON.stringify({current_password:current,new_password:next})});
-      localStorage.removeItem(TOKEN_KEY);$("currentPassword").value="";$("newPassword").value="";$("confirmPassword").value="";message("passwordMessage","密码修改成功，请使用新密码重新登录。","success");
-      setTimeout(()=>location.replace("./auth.html"),900);
+      await api("/api/user/change-password",{method:"POST",body:JSON.stringify({current_password:current,new_password:next,code})});
+      localStorage.removeItem(TOKEN_KEY);$("currentPassword").value="";$("newPassword").value="";$("confirmPassword").value="";$("passwordCode").value="";message("passwordMessage","密码修改成功，旧登录会话已失效，请使用新密码重新登录。","success");
+      setTimeout(()=>location.replace("./auth.html"),1200);
     } catch(error) {
-      const msg=error.message==="invalid_current_password"?"当前密码不正确。":error.message==="weak_password"?"新密码格式不符合要求。":"密码修改失败，请稍后重试。";
-      message("passwordMessage",msg,"error");
+      const messages={invalid_current_password:"当前密码不正确。",weak_password:"新密码格式不符合要求。",password_unchanged:"新密码不能与当前密码相同。",password_code_required:"请先获取并填写邮箱验证码。",password_code_expired:"验证码已过期，请重新获取。",invalid_password_code:"邮箱验证码不正确。",too_many_attempts:"验证码错误次数过多，请重新获取。"};
+      message("passwordMessage",messages[error.message]||"密码修改失败，请稍后重试。","error");
     } finally {button.disabled=false;}
   }
   async function init() {
@@ -174,6 +189,8 @@
       catch{message("profileMessage","保存失败，请稍后重试。","error");}
       finally{button.disabled=false;}
     });
+    $("sendPasswordCode").addEventListener("click",sendPasswordCode);
+    $("passwordCode").addEventListener("input",()=>$("passwordCode").value=$("passwordCode").value.replace(/\D/g,"").slice(0,6));
     $("changePassword").addEventListener("click",revokePasswordFlow);
   }
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init,{once:true});else init();
