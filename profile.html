@@ -34,7 +34,7 @@ body[data-page="profile"]{background:#f7f9fc!important;color:#243247!important;m
 .profile-field input:focus{border-color:#75a8f5;box-shadow:0 0 0 3px rgba(59,130,246,.1)}
 .profile-field input[readonly]{background:#f8fafc;color:#8793a4}
 .profile-balance{display:flex;justify-content:space-between;align-items:center;padding:15px 0;border-top:1px solid #edf1f6;color:#64748b;font-size:14px}
-.profile-balance strong{color:#16834a;font-size:20px}
+.profile-balance strong{color:#16834a;font-size:20px}.profile-id-row{display:flex;gap:8px}.profile-id-row input{flex:1;min-width:0}.profile-id-row button{border:1px solid #d8e3f0;border-radius:9px;padding:0 13px;background:#f6f9fd;color:#397ee8;font-weight:700;white-space:nowrap}.profile-id-row button:disabled{opacity:.45}.profile-quick-actions{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 6px}.profile-quick-actions a{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:8px 12px;border:1px solid #dce7f4;border-radius:9px;background:#f7faff;color:#397ee8;text-decoration:none;font-size:12px;font-weight:700}
 .profile-save{width:100%;height:48px;border:0;border-radius:10px;background:#397ee8;color:#fff;font-size:16px;font-weight:700;margin-top:10px}
 .profile-message{min-height:22px;font-size:13px;color:#64748b;margin:10px 0 0}.profile-message.error{color:#dc2626}.profile-message.success{color:#16834a}
 .profile-wallet{margin:0 0 18px;padding:22px;border-radius:18px;background:linear-gradient(135deg,#173d72,#2868b6);color:#fff;box-shadow:0 12px 28px rgba(30,80,145,.16)}
@@ -91,7 +91,7 @@ body > header .account-subnav a[aria-current="page"]{background:#edf5ff!importan
 <header class="account-header"><a class="account-brand" href="./shop.html" aria-label="晴天号铺首页"><img src="./logo.jpg" alt=""><span>晴天号铺</span></a><nav class="account-subnav" aria-label="账户导航"><a href="./shop.html">返回首页</a><a href="./orders.html">订单详情</a><a href="./profile.html" aria-current="page">个人中心</a><a href="./invite.html">邀请奖励</a><a href="./workbench.html">工作台</a><a href="./recharge.html">充值入口</a><a href="./withdraw.html">余额提现</a></nav></header>
 <main class="profile-main">
 <nav class="profile-breadcrumb" aria-label="当前位置"><strong>当前位置：</strong><a href="./shop.html">首页</a><span aria-hidden="true"> / </span><span aria-current="page">账户信息</span></nav>
-<h1>账户信息</h1><p class="profile-subtitle">管理账户资料、安全设置与账户服务。</p>
+<h1>账户信息</h1><p class="profile-subtitle">管理个人资料与登录安全，查看账户余额及邀请奖励。</p>
 <section class="profile-panel">
   <div class="profile-avatar-row">
     <div class="profile-avatar"><span id="avatarFallback">晴</span><img id="avatarPreview" alt="账户头像" hidden></div>
@@ -99,7 +99,10 @@ body > header .account-subnav a[aria-current="page"]{background:#edf5ff!importan
   </div>
   <div class="profile-field"><label for="nickname">昵称</label><input id="nickname" maxlength="24" placeholder="请输入昵称"></div>
   <div class="profile-field"><label for="email">登录邮箱</label><input id="email" readonly></div>
+  <div class="profile-field"><label for="telegramId">Telegram 数字 ID</label><div class="profile-id-row"><input id="telegramId" readonly value="读取中…"><button id="copyTelegramId" type="button" disabled>复制 ID</button></div><span class="profile-hint">仅在账户已关联 Telegram 时显示。</span></div>
   <div class="profile-balance"><span>账户余额</span><strong id="balance">¥0.00</strong></div>
+  <div class="profile-balance"><span>累计邀请奖励</span><strong id="inviteBonus">¥0.00</strong></div>
+  <nav class="profile-quick-actions" aria-label="账户快捷入口"><a href="./orders.html">查看订单</a><a href="./invite.html">邀请奖励</a><a href="./recharge.html">账户充值</a><a href="./withdraw.html">余额提现</a><a href="./workbench.html">API 工作台</a></nav>
   <button class="profile-save" id="saveProfile" type="button">保存资料</button>
   <div class="account-password">
     <h2>修改登录密码</h2>
@@ -114,5 +117,5 @@ body > header .account-subnav a[aria-current="page"]{background:#edf5ff!importan
 </section>
 </main>
 <footer class="footer-note" style="width:100%;margin:0 auto 18px;text-align:center;color:#a1aab8;font-size:10px;line-height:1.7">2026 晴天号铺 版权所有<br>所有账号仅供合法合规用途，严禁用于任何违法行为。</footer>
-<script src="./profile.js?v=profile-independent-pages-v1" defer></script>
+<script src="./profile.js?v=profile-public-ready-20261211-v2" defer></script>
 </body></html>
