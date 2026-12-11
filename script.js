@@ -891,7 +891,23 @@ function renderProductSubpage() {
   } else {
     description.appendChild(safeText("p", "", "该商品暂未提供详细说明，请以商品名称、分类及当前库存信息为准。"));
   }
-  card.append(category, title, detailBadges, priceLabel, price, ...(detailPriceAvailable ? [] : [safeText("p", "product-price-status product-detail-price-status", "价格信息待核实，暂不支持下单")]), sku, descriptionTitle, description);
+  const detailInfo = document.createElement("section");
+  detailInfo.className = "product-detail-info";
+  const detailInfoValues = new Map();
+  const addDetailInfo = (label, value) => {
+    const row = document.createElement("div");
+    row.className = "product-detail-info-row";
+    const valueNode = safeText("strong", "product-detail-info-value", value);
+    row.append(safeText("span", "product-detail-info-label", label), valueNode);
+    detailInfo.appendChild(row);
+    detailInfoValues.set(label, valueNode);
+  };
+  addDetailInfo("商品编号", String(item.product_id || "—"));
+  addDetailInfo("库存状态", item.purchasable === true ? "有货，可下单" : "暂不可购买");
+  addDetailInfo("库存数量", Number(item.stock || 0).toLocaleString("zh-CN"));
+  addDetailInfo("单次购买限制", "正在读取上游限制…");
+  const detailLoadStatus = safeText("p", "product-detail-load-status", "正在读取该商品的完整上游详情…");
+  card.append(category, title, detailBadges, detailInfo, priceLabel, price, ...(detailPriceAvailable ? [] : [safeText("p", "product-price-status product-detail-price-status", "价格信息待核实，暂不支持下单")]), sku, descriptionTitle, description, detailLoadStatus);
 
   if (view === "product") {
     const methodTitle = safeText("h2", "product-detail-section-title", "选择支付方式");
@@ -961,6 +977,46 @@ function renderProductSubpage() {
     }
   }
   page.appendChild(card);
+
+  // Always hydrate the detail subpage from the exact supplier SKU. The catalog
+  // summary is only a fast first paint; it is never treated as the full detail.
+  const requestedProductId = String(productId);
+  api("/api/product-detail?id=" + encodeURIComponent(requestedProductId)).then(result => {
+    if (!page.contains(card) || !result?.ok || !result.item ||
+        String(result.item.product_id || "") !== requestedProductId) return;
+    const detail = result.item;
+    title.textContent = cleanProductTitle(detail.name || item.name);
+    category.textContent = String(detail.category || item.category || "数字商品");
+    const hasDescription = renderSupplierDescription(description, detail.description_html);
+    if (!hasDescription) {
+      description.textContent = "该商品暂未提供详细文字说明，请以商品名称、分类及当前库存信息为准。";
+    }
+    const verified = detail.price_verified === true;
+    price.textContent = verified ? formatPrice(detail.price_cny) : "价格待核验";
+    item.price_cny = detail.price_cny;
+    item.price_verified = verified;
+    item.purchasable = detail.purchasable === true;
+    item.stock = Number(detail.stock || 0);
+    item.min_buy = Number(detail.min_buy || 0);
+    item.max_buy = Number(detail.max_buy || 0);
+    const setInfo = (label, value) => {
+      const node = detailInfoValues.get(label);
+      if (node) node.textContent = value;
+    };
+    setInfo("库存状态", detail.purchasable ? "有货，可下单" : "暂不可购买");
+    setInfo("库存数量", Number(detail.stock || 0).toLocaleString("zh-CN"));
+    const min = Number(detail.min_buy || 0);
+    const max = Number(detail.max_buy || 0);
+    setInfo("单次购买限制", min || max ? (min || 1) + " – " + (max || "不限") + " 件" : "以实际下单页面为准");
+    detailLoadStatus.textContent = detail.purchasable && verified
+      ? "商品详情已同步，当前可下单。"
+      : "商品详情已同步，但当前库存或价格状态暂不支持下单。";
+    if (amount) amount.textContent = "应付金额：" + formatPrice(detail.price_cny);
+  }).catch(() => {
+    if (page.contains(card)) {
+      detailLoadStatus.textContent = "暂时无法读取该商品的上游详情，请稍后刷新重试。";
+    }
+  });
   return true;
 }
 
