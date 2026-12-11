@@ -489,23 +489,32 @@ async function productDetail(request, env) {
     ).bind(productId).first();
     if (!row) return reply(request, env, { ok: false, error: "product_not_found" }, 404);
 
-    let detail = {};
-    let detailCached = false;
     let cachedDetail = row.detail_cache || null;
     if (typeof cachedDetail === "string") {
       try { cachedDetail = JSON.parse(cachedDetail); } catch { cachedDetail = null; }
     }
-    if (cachedDetail && typeof cachedDetail === "object" && !Array.isArray(cachedDetail)) {
-      detail = cachedDetail;
-      detailCached = true;
-    } else if (!row.is_local_inventory) {
-      const supplierUrl = "https://pay-api.lynli.me:8443/catalog/product?id=" +
+    if (!cachedDetail || typeof cachedDetail !== "object" || Array.isArray(cachedDetail)) cachedDetail = null;
+
+    const now = Math.floor(Date.now() / 1000);
+    const cacheFresh = cachedDetail && Number(cachedDetail.cached_at || 0) > 0 &&
+      now - Number(cachedDetail.cached_at) < 1800;
+    let detail = cacheFresh ? cachedDetail : null;
+    let detailCached = Boolean(cacheFresh);
+    let detailStale = false;
+
+    if (!detail && !row.is_local_inventory) {
+      const supplierUrl = "https://dahaoshang.com/api/sysproduct/getproduct?productId=" +
         encodeURIComponent(row.supplier_product_id || productId);
       let lastError = null;
       for (let attempt = 0; attempt < 2; attempt += 1) {
         try {
           const upstream = await fetch(supplierUrl, {
-            headers: { "Accept": "application/json" },
+            headers: {
+              "Accept": "application/json, text/plain, */*",
+              "Referer": "https://dahaoshang.com/",
+              "Origin": "https://dahaoshang.com/",
+              "User-Agent": "Mozilla/5.0"
+            },
             signal: AbortSignal.timeout(15000)
           });
           if (!upstream.ok) throw new Error("supplier_detail_http_" + upstream.status);
@@ -513,47 +522,53 @@ async function productDetail(request, env) {
           if (Number(payload?.Code) !== 200 || !payload?.Data || typeof payload.Data !== "object") {
             throw new Error("supplier_detail_invalid");
           }
-          detail = payload.Data;
-          const cache = {
-            Name: String(detail.Name || row.name || ""),
-            CateName: String(detail.CateName || row.category_name || ""),
-            Description: String(detail.Description || ""),
-            Icon: String(detail.Icon || ""),
-            MinBuy: Number(detail.MinBuy || 0),
-            MaxBuy: Number(detail.MaxBuy || 0),
-            cached_at: Math.floor(Date.now() / 1000)
+          const source = payload.Data;
+          detail = {
+            Name: String(source.Name || row.name || ""),
+            CateName: String(source.CateName || row.category_name || ""),
+            Description: String(source.Description || ""),
+            Icon: String(source.Icon || ""),
+            MinBuy: Number(source.MinBuy || 0),
+            MaxBuy: Number(source.MaxBuy || 0),
+            cached_at: now
           };
           await env.DB.prepare(
             "UPDATE shop_catalog SET source=COALESCE(source,'{}'::jsonb) || jsonb_build_object('detail_cache',$1::jsonb) WHERE product_id=$2"
-          ).bind(JSON.stringify(cache), productId).run().catch(() => null);
+          ).bind(JSON.stringify(detail), productId).run().catch(() => null);
           break;
         } catch (error) {
           lastError = error;
           if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 800));
         }
       }
-      if (!detail.Name && !detail.Description && lastError) throw lastError;
+      if (!detail && cachedDetail) {
+        detail = cachedDetail;
+        detailCached = true;
+        detailStale = true;
+      }
+      if (!detail && lastError) throw lastError;
     }
 
     const catalogUpdatedAt = Number(row.updated_at || 0);
-    const catalogStale = !catalogUpdatedAt || Math.floor(Date.now()/1000) - catalogUpdatedAt > 2400;
+    const catalogStale = !catalogUpdatedAt || now - catalogUpdatedAt > 2400;
     const basePrice = Number(row.price_cny || 0);
     return reply(request, env, {
       ok: true,
       item: {
         product_id: String(row.product_id),
         supplier_product_id: String(row.supplier_product_id || row.product_id),
-        name: String(detail.Name || row.name || "数字商品"),
-        category: String(detail.CateName || row.category_name || "数字商品"),
-        description_html: String(detail.Description || ""),
-        icon: String(detail.Icon || ""),
+        name: String(detail?.Name || row.name || "数字商品"),
+        category: String(detail?.CateName || row.category_name || "数字商品"),
+        description_html: String(detail?.Description || ""),
+        icon: String(detail?.Icon || ""),
         price_cny: (basePrice * 2).toFixed(2),
         stock: Number(row.stock || 0),
         purchasable: Boolean(row.purchasable) && (Boolean(row.is_local_inventory) || !catalogStale),
         price_verified: Boolean(row.is_local_inventory) || !catalogStale,
-        min_buy: Number(detail.MinBuy || 0),
-        max_buy: Number(detail.MaxBuy || 0),
+        min_buy: Number(detail?.MinBuy || 0),
+        max_buy: Number(detail?.MaxBuy || 0),
         detail_cached: detailCached,
+        detail_stale: detailStale,
         updated_at: catalogUpdatedAt
       }
     });
