@@ -657,13 +657,14 @@ async function pollProductPaymentOrder(orderId,statusNode,createButton) {
       const result=await api("/api/user/product-payments/"+encodeURIComponent(orderId));
       const order=result.order||{},isUsdt=order.payment_method==="USDT_TRC20";
       if(order.status==="delivered"&&order.content) {
-        statusNode.textContent="支付成功，商品已自动发货。";
-        createButton.disabled=true;createButton.textContent="支付完成";showDelivery(order.content);return;
+        statusNode.textContent="支付成功，卡密已交付，正在打开订单详情…";
+        createButton.disabled=true;createButton.textContent="支付完成";
+        window.location.assign("./order-detail.html?payment_order="+encodeURIComponent(orderId));return;
       }
       if(order.status==="delivered") { statusNode.textContent="支付已确认，正在读取交付内容…";continue; }
       if(order.status==="delivery_failed") {
-        statusNode.textContent="支付已确认，但商品交付暂未完成，请联系客服处理。订单号："+orderId;
-        createButton.disabled=false;createButton.textContent="重新查询交付状态";return;
+        statusNode.textContent="支付已确认，交付正在核查，正在打开订单详情…";
+        window.location.assign("./order-detail.html?payment_order="+encodeURIComponent(orderId));return;
       }
       if(["failed","expired"].includes(order.status)) {
         statusNode.textContent=order.status==="expired"?"支付订单已过期，请重新创建订单。":"支付订单创建失败，请返回商品详情后重试。";
