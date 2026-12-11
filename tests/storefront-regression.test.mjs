@@ -415,3 +415,8 @@ test("modified storefront and order scripts receive new cache-busting versions",
   assert.ok(read("orders.html").includes("orders.js?v=orders-public-ready-20261211-v3"));
   assert.ok(read("order-detail.html").includes("order-detail.js?v=payment-order-detail-20261211-v3"));
 });
+
+
+test("expired and failed-delivery orders receive warning styling", () => {
+  assert.ok(read("orders.js").includes('expired:"status-failed",delivery_failed:"status-failed"'));
+});
