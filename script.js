@@ -1047,7 +1047,7 @@ function initShop() {
         if (item) openProductSubpage(item.product_id);
       });
     }
-    renderProducts(initialCatalog, { verified: true, preserveMarkup: true });
+    renderProducts(initialCatalog, { verified: true });
     if (!renderProductSubpage()) setShopView("home");
   } else {
     const hasCachedCatalog = readCachedProducts();
