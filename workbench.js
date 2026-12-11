@@ -8,7 +8,7 @@
  async function api(path,options={}){
   const r=await fetch(path,{...options,cache:"no-store",headers:{Accept:"application/json",Authorization:"Bearer "+(localStorage.getItem(TOKEN_KEY)||""),...(options.headers||{})}});
   const d=await r.json().catch(()=>({}));
-  if(r.status===401&&["invalid_token","token_expired","token_revoked","auth_required"].includes(d.error)){localStorage.removeItem(TOKEN_KEY);location.replace("./auth.html");throw Error("unauthorized");}
+  if(r.status===401||["invalid_token","token_expired","token_revoked","auth_required"].includes(d.error)){localStorage.removeItem(TOKEN_KEY);location.replace("./auth.html");throw Error("unauthorized");}
   if(!r.ok||d.ok===false)throw Error(d.message||d.error||"request_failed");return d;
  }
  function table(headers,rows,empty){
